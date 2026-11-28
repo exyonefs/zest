@@ -67,12 +67,8 @@ module BuiltinFunctions =
                             | _ -> ""
                         else ""
                     | "type-of" ->
-                        let mv = unitPat.Match(arg)
-                        if mv.Success then
-                            if mv.Groups.[2].Success then "number"
-                            else "number"  // unitless number
+                        if unitPat.IsMatch(arg) then "number"
                         elif arg.StartsWith("$") then "variable"
-                        elif arg.StartsWith("\"") || arg.StartsWith("'") then "string"
                         else "string"
                     | "abs" ->
                         let mv = unitPat.Match(arg)

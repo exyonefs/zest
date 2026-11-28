@@ -27,6 +27,7 @@ module Zess =
     // rebuilds triggered by non-Zess changes. The cache is keyed on the
     // (baseDir, source) hash.
     let private resultCache = ConcurrentDictionary<int64, string>()
+    let private maxCacheEntries = 2048
 
     // ── File-level cache with modification time tracking ────────
     // Delegates to Cache (mtime + SHA-256 content hash). The hybrid
@@ -48,8 +49,13 @@ module Zess =
 
     /// Process Zess source text with a known base directory for @use resolution.
     /// (Uncached inner implementation — the public `processText` wraps this with
-    /// a content-hash cache and error guard.)
-    let private processTextWithBaseDirUncached (baseDir: string option) (source: string) : string =
+    /// a content-hash cache and error guard.) Returns the CSS and, when asked,
+    /// a source map v3 document.
+    let private processTextWithBaseDirUncached (baseDir: string option) (source: string)
+                                               (withMap: bool) (sourceName: string) : string * string option =
+        // The error bag is per-thread; reset it so a previous file compiled
+        // on this worker cannot leak diagnostics into this file's report.
+        CoreParser.clearErrors()
 
         // Step 1: Extract and remove @use lines, collect imported contents.
         // Capture aliases (group 2) so namespaced variables (e.g. `p.primary`
@@ -76,29 +82,14 @@ module Zess =
             let allNodes = ResizeArray<ZessNode>()
             let allVars = new Dictionary<string, string>()
             for content in importedContents do
-                let cleaned = CoreParser.stripComments content
-                let lines = cleaned.Split('\n') |> Array.map (fun l -> l.TrimEnd('\r'))
-                let vars = CoreParser.extractVars lines
+                let nodes, vars = Parser.parseSource content
                 for kv in vars do allVars.[kv.Key] <- kv.Value
-                let importMode = CoreParser.detectMode lines
-                let nodes =
-                    match importMode with
-                    | CoreParser.BraceMode ->
-                        let result, _ = BraceParser.parseBraceBlock 0 lines vars
-                        result
-                    | CoreParser.IndentMode ->
-                        let result, _ = IndentParser.parseIndentBlock 0 lines 0 vars
-                        result
-                    | CoreParser.BracketMode ->
-                        let result, _ = BraceParser.parseBraceBlock 0 (CoreParser.toBraceLines lines) vars
-                        result
                 allNodes.AddRange(nodes)
             Seq.toList allNodes, (allVars :> IDictionary<string, string>)
 
         // Step 3: Parse user content (sans @use lines) with mode-detected parser
         let cleanedUser = CoreParser.stripComments userSource
         let userLines = cleanedUser.Split('\n') |> Array.map (fun l -> l.TrimEnd('\r'))
-        let mode = CoreParser.detectMode userLines
         let userVars = CoreParser.extractVars userLines
 
         // Merge imported vars + namespaced vars + user vars (user vars take
@@ -150,29 +141,21 @@ module Zess =
 
         let importedNodesResolved = importedNodes |> List.map resolveNodeValues
 
-        let userNodes =
-            match mode with
-            | CoreParser.BraceMode ->
-                let result, _ = BraceParser.parseBraceBlock 0 userLines mergedVars
-                result
-            | CoreParser.IndentMode ->
-                let result, _ = IndentParser.parseIndentBlock 0 userLines 0 mergedVars
-                result
-            | CoreParser.BracketMode ->
-                let result, _ = BraceParser.parseBraceBlock 0 (CoreParser.toBraceLines userLines) mergedVars
-                result
+        let userNodes = Parser.parseLines userLines mergedVars
 
         // Step 4: Merge ASTs — imports first, then user (so user overrides imports)
         let mergedNodes = importedNodesResolved @ userNodes
 
         let css = CssWriter.compile mergedNodes mergedVars
+        let sourceMap =
+            if withMap then Some(CssWriter.SourceMap.build sourceName css mergedNodes) else None
 
         // Report any parse errors
         let errors = Parser.getErrors()
         for err in errors do
             eprintfn "%O" err
 
-        css
+        css, sourceMap
 
     /// Resolve user-file @use imports (built-ins excluded) to absolute paths
     /// with their current mtime. Built-in modules are static and form no file
@@ -207,11 +190,12 @@ module Zess =
         match resultCache.TryGetValue(key) with
         | true, cached -> cached
         | _ ->
-            let result =
-                try processTextWithBaseDirUncached baseDir source
+            let result, _ =
+                try processTextWithBaseDirUncached baseDir source false ""
                 with ex ->
                     eprintfn "[Zess ERROR] %s" ex.Message
-                    sprintf "/* Zess ERROR: %s */" (ex.Message.Replace("*/", "*\\/"))
+                    sprintf "/* Zess ERROR: %s */" (ex.Message.Replace("*/", "*\\/")), None
+            if resultCache.Count >= maxCacheEntries then resultCache.Clear()
             resultCache.[key] <- result
             result
 
@@ -220,6 +204,16 @@ module Zess =
     /// user content parsed with mode-detected parser, then ASTs merged.
     let processText (source: string) : string =
         processTextWithBase None source
+
+    /// Process Zess source text → (CSS with inline sourceMappingURL, source map JSON).
+    /// Additive API: `processText` is unchanged for existing callers.
+    let processTextWithMap (sourceName: string) (source: string) : string * string =
+        let css, map = processTextWithBaseDirUncached None source true sourceName
+        let json = defaultArg map "{}"
+        let encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json))
+        let annotated =
+            css + "\n/*# sourceMappingURL=data:application/json;base64," + encoded + " */"
+        annotated, json
 
     /// Process a Zess file → CSS string
     /// Uses file-level caching with modification time tracking to avoid

@@ -40,7 +40,7 @@ module Cache =
     let private dependencies = ConcurrentDictionary<string, HashSet<string>>()
     /// Reverse graph: dependency file → set of files that import it.
     let private dependents = ConcurrentDictionary<string, HashSet<string>>()
-    let private CACHE_FORMAT_VERSION = 1
+    let private cacheFormatVersion = 1
 
     /// SHA-256 hex digest (uppercase) of a UTF-8 string.
     let hashContent (text: string) : string =
@@ -141,7 +141,7 @@ module Cache =
             let dir = Path.GetDirectoryName(cacheFile)
             if not (String.IsNullOrEmpty dir) then Directory.CreateDirectory(dir) |> ignore
             atomicWrite cacheFile (fun writer ->
-                writer.WriteLine(sprintf "# zest-Zess-cache v%d" CACHE_FORMAT_VERSION)
+                writer.WriteLine(sprintf "# zest-Zess-cache v%d" cacheFormatVersion)
                 for kv in entries do
                     if File.Exists(kv.Key) then
                         let depsPart =
@@ -165,7 +165,7 @@ module Cache =
             if File.Exists cacheFile then
                 use reader = new StreamReader(cacheFile, Encoding.UTF8)
                 let header = reader.ReadLine()
-                let expected = sprintf "# zest-Zess-cache v%d" CACHE_FORMAT_VERSION
+                let expected = sprintf "# zest-Zess-cache v%d" cacheFormatVersion
                 if header <> expected then
                     eprintfn "[Zest] Zess cache format changed — ignoring '%s'." cacheFile
                 else

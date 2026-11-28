@@ -10,7 +10,7 @@ open System.IO
 // references like `p.primary` (or `$p.primary`) resolve to the
 // imported module's variable. Also provides `getModuleSource`
 // as the single source of truth for built-in + user-file imports,
-// used by ZessProcessor.
+// used by the Zess engine (Engine.fs).
 //
 // Dependencies: BuiltinStyles (module text), CoreParser (var
 // extraction), UseResolver (built-in resolution).
@@ -103,13 +103,3 @@ module Modules =
                     | None -> ()
             | None -> ()
         result :> IDictionary<string, string>
-
-    /// Resolve a namespaced reference `alias.name` or `$alias.name` against
-    /// a variable dictionary. Returns Some(value) when found.
-    let tryResolveNamespaced (ref: string) (vars: IDictionary<string, string>) : string option =
-        let t = ref.TrimStart('$').Trim()
-        if t.Contains(".") then
-            match vars.TryGetValue t with
-            | true, v -> Some v
-            | _ -> None
-        else None

@@ -29,12 +29,10 @@ module IndentParser =
             elif indent < baseIndent then
                 stop <- true
 
-            // If indent is greater than base, it's a child (shouldn't happen here, but skip)
-            elif indent > baseIndent && nodes.Count = 0 then
-                i <- i + 1  // skip orphan indented lines
-
+            // If indent is greater than base, it's an orphan line at this
+            // level — child blocks are consumed by the recursive call, so
+            // there is nothing to parse here.
             elif indent > baseIndent then
-                // This shouldn't happen at this level — skip
                 i <- i + 1
 
             else
@@ -177,7 +175,7 @@ module IndentParser =
                             nodes.Add(For(varName, from, through, [], { Line = lineNum; Col = indent + 1 }))
                     else i <- i + 1
 
-                // @if / @else
+                // @if / @else / @else if
                 elif t.StartsWith("@if") then
                     let m = ifPat.Match(t)
                     if m.Success then
@@ -188,19 +186,29 @@ module IndentParser =
                             if childIndent > baseIndent then parseIndentBlock i lines childIndent vars
                             else ([], i)
                         i <- newI
-                        // Check for @else
-                        let mutable elseBody = None
-                        if i < lines.Length then
-                            let nextLine = lines.[i].TrimStart()
-                            let nextIndent = getIndent lines.[i]
-                            if nextIndent = baseIndent && nextLine.StartsWith("@else") then
-                                i <- i + 1
-                                let elseChildIndent = if i < lines.Length then getIndent lines.[i] else baseIndent
-                                let eb, newI2 =
-                                    if elseChildIndent > baseIndent then parseIndentBlock i lines elseChildIndent vars
-                                    else ([], i)
-                                i <- newI2
-                                elseBody <- Some eb
+                        // Nested If nodes keep each @else if condition meaningful.
+                        let rec parseElse (idx: int) : ZessNode list option * int =
+                            if idx >= lines.Length || getIndent lines.[idx] <> baseIndent then None, idx
+                            else
+                                let nextLine = lines.[idx].TrimStart()
+                                let em = elsePat.Match(nextLine)
+                                if not (nextLine.StartsWith("@else") && em.Success) then None, idx
+                                else
+                                    let condition =
+                                        if em.Groups.[1].Success then Some(em.Groups.[1].Value.Trim()) else None
+                                    let mutable j = idx + 1
+                                    let elseChildIndent = if j < lines.Length then getIndent lines.[j] else baseIndent
+                                    let eb, afterBody =
+                                        if elseChildIndent > baseIndent then parseIndentBlock j lines elseChildIndent vars
+                                        else ([], j)
+                                    j <- afterBody
+                                    match condition with
+                                    | Some c ->
+                                        let nested, afterNested = parseElse j
+                                        Some [ If(c, eb, nested, { Line = idx + 1; Col = indent + 1 }) ], afterNested
+                                    | None -> Some eb, j
+                        let elseBody, afterElse = parseElse i
+                        i <- afterElse
                         nodes.Add(If(cond, body, elseBody, { Line = lineNum; Col = indent + 1 }))
                     else i <- i + 1
 
@@ -268,10 +276,6 @@ module IndentParser =
                         if t.StartsWith(".") || t.StartsWith("#") || t.StartsWith("&") ||
                            t.StartsWith("*") || t.StartsWith("[") || t.StartsWith(":") then
                             true
-                        // Check for pseudo-elements/classes that might start with ::
-                        elif t.StartsWith("::") then true
-                        // Check for at-rules (shouldn't reach here, but just in case)
-                        elif t.StartsWith("@") then false
                         // Check for compound selectors: tag.class, tag#id, tag[pseudo], tag > child, tag + sibling, tag ~ sibling
                         elif Regex.IsMatch(t, @"^[a-zA-Z][\w-]*(\.[\w-]+|#[\w-]+|\[[^\]]+\]|:[\w-]+|::[\w-]+)") then
                             true
@@ -329,7 +333,7 @@ module IndentParser =
                         | Some d -> nodes.Add(RuleSet("", [d], [], { Line = lineNum; Col = indent + 1 }))
                         | None ->
                             // If parseDecl failed, record an error for better debugging
-                            errors.Add({ Message = sprintf "Failed to parse declaration: %s" t; Line = lineNum; Col = indent + 1; Context = String.Join("\n", lines) })
+                            addError { Message = sprintf "Failed to parse declaration: %s" t; Line = lineNum; Col = indent + 1; Context = t }
                         i <- i + 1
 
                 // Selector without colon (e.g., `.button`, `nav a`)

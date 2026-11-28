@@ -288,6 +288,4 @@ module Evaluator =
         | "letter-spacing" ->
             let v = value.Trim().ToLowerInvariant()
             if v = "none" then "normal" else value
-        | "text-decoration" ->
-            value
         | _ -> value

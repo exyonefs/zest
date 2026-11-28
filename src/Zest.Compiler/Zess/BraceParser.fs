@@ -11,6 +11,18 @@ module BraceParser =
 
     open CoreParser
 
+    /// Find the block-opening brace, skipping `#{...}` interpolation braces.
+    let private findBlockBrace (line: string) =
+        let mutable i = 0
+        let mutable found = -1
+        while i < line.Length && found < 0 do
+            if line.[i] = '#' && i + 1 < line.Length && line.[i + 1] = '{' then
+                let close = line.IndexOf('}', i + 2)
+                i <- if close >= 0 then close + 1 else line.Length
+            elif line.[i] = '{' then found <- i
+            else i <- i + 1
+        found
+
     let rec parseBraceBlock (startIdx: int) (lines: string array) (vars: IDictionary<string, string>) : ZessNode list * int =
         let nodes = ResizeArray<ZessNode>()
         let mutable i = startIdx
@@ -25,7 +37,10 @@ module BraceParser =
                 i <- i + 1
 
             elif t.StartsWith("}") then
-                i <- i + 1
+                // `} @else if ... {` closes the body but still has to be
+                // consumed by the enclosing @if's else-chain parser.
+                let rest = t.TrimStart('}').TrimStart()
+                if not (rest.StartsWith("@else")) then i <- i + 1
                 stop <- true
 
             // Variable ($name: value)
@@ -57,7 +72,6 @@ module BraceParser =
                 if m.Success then
                     let name = m.Groups.[1].Value
                     let parms = parseMixinParams m
-                    let hasBrace = t.Contains("{")
                     i <- i + 1
                     let body, newI = parseBraceBlock i lines vars
                     i <- newI
@@ -128,16 +142,14 @@ module BraceParser =
                     let keyVar = mm.Groups.[1].Value
                     let valVar = mm.Groups.[2].Value
                     let mapName = mm.Groups.[3].Value
-                    let hasBrace = t.Contains("{")
-                    i <- if hasBrace then i + 1 else i + 1
+                    i <- i + 1
                     let body, newI = parseBraceBlock i lines vars
                     i <- newI
                     nodes.Add(EachMap(keyVar, valVar, mapName, body, { Line = lineNum; Col = 1 }))
                 elif m.Success then
                     let varName = m.Groups.[1].Value
                     let items = m.Groups.[3].Value.Split(',') |> Array.map (fun s -> s.Trim()) |> Array.toList
-                    let hasBrace = t.Contains("{")
-                    i <- if hasBrace then i + 1 else i + 1
+                    i <- i + 1
                     let body, newI = parseBraceBlock i lines vars
                     i <- newI
                     nodes.Add(Each(varName, items, body, { Line = lineNum; Col = 1 }))
@@ -150,33 +162,41 @@ module BraceParser =
                     let varName = m.Groups.[1].Value
                     let from = int m.Groups.[2].Value
                     let through = int m.Groups.[4].Value
-                    let hasBrace = t.Contains("{")
-                    i <- if hasBrace then i + 1 else i + 1
+                    i <- i + 1
                     let body, newI = parseBraceBlock i lines vars
                     i <- newI
                     nodes.Add(For(varName, from, through, body, { Line = lineNum; Col = 1 }))
                 else i <- i + 1
 
-            // @if / @else
+            // @if / @else / @else if
             elif t.StartsWith("@if") then
                 let m = ifPat.Match(t)
                 if m.Success then
                     let cond = m.Groups.[1].Value.Trim()
-                    let hasBrace = t.Contains("{")
-                    i <- if hasBrace then i + 1 else i + 1
+                    i <- i + 1
                     let body, newI = parseBraceBlock i lines vars
                     i <- newI
-                    // Check for @else
-                    let mutable elseBody = None
-                    if i < lines.Length then
-                        let nextLine = lines.[i].TrimStart()
-                        if nextLine.StartsWith("@else") then
+                    // An @else if branch is a nested If node, so its condition
+                    // is evaluated instead of silently acting as a plain @else.
+                    let rec parseElse (idx: int) : ZessNode list option * int =
+                        if idx >= lines.Length then None, idx
+                        else
+                            let nextLine = lines.[idx].TrimStart().TrimStart('}').TrimStart()
                             let em = elsePat.Match(nextLine)
-                            let hasBrace2 = nextLine.Contains("{")
-                            i <- if hasBrace2 then i + 1 else i + 1
-                            let eb, newI2 = parseBraceBlock i lines vars
-                            i <- newI2
-                            elseBody <- Some eb
+                            if not (nextLine.StartsWith("@else") && em.Success) then None, idx
+                            else
+                                let condition =
+                                    if em.Groups.[1].Success then Some(em.Groups.[1].Value.Trim()) else None
+                                i <- idx + 1
+                                let eb, afterBody = parseBraceBlock i lines vars
+                                i <- afterBody
+                                match condition with
+                                | Some c ->
+                                    let nested, afterNested = parseElse i
+                                    Some [ If(c, eb, nested, { Line = idx + 1; Col = 1 }) ], afterNested
+                                | None -> Some eb, i
+                    let elseBody, afterElse = parseElse i
+                    i <- afterElse
                     nodes.Add(If(cond, body, elseBody, { Line = lineNum; Col = 1 }))
                 else i <- i + 1
 
@@ -204,8 +224,7 @@ module BraceParser =
             // Responsive shorthand: @sm, @md, @lg, @xl, @2xl
             elif t.StartsWith("@") && rspBpMap.ContainsKey(t.TrimEnd('{', ' ').Trim().TrimStart('@')) then
                 let key = t.TrimEnd('{', ' ').Trim().TrimStart('@')
-                let hasBrace = t.Contains("{")
-                i <- if hasBrace then i + 1 else i + 1
+                i <- i + 1
                 let body, newI = parseBraceBlock i lines vars
                 i <- newI
                 nodes.Add(Responsive(key, body, { Line = lineNum; Col = 1 }))
@@ -213,8 +232,7 @@ module BraceParser =
             // Generic at-rule (@media, @keyframes, @supports, etc.)
             elif t.StartsWith("@") then
                 let atRuleStr = t.TrimEnd('{', ' ').Trim()
-                let hasBrace = t.Contains("{")
-                i <- if hasBrace then i + 1 else i + 1
+                i <- i + 1
                 let body, newI = parseBraceBlock i lines vars
                 i <- newI
                 // Parse at-rule name and params
@@ -224,8 +242,8 @@ module BraceParser =
                 nodes.Add(AtRule(atName, atParams, body, { Line = lineNum; Col = 1 }))
 
             // Rule set with opening brace
-            elif t.Contains("{") then
-                let braceIdx = t.IndexOf("{")
+            elif findBlockBrace t >= 0 then
+                let braceIdx = findBlockBrace t
                 let selector = t.Substring(0, braceIdx).Trim()
                 let afterBrace = t.Substring(braceIdx + 1).Trim()
                 let inlineClosed = afterBrace.Contains("}")
@@ -255,7 +273,7 @@ module BraceParser =
                 i <- i + 1
 
             else
-                errors.Add({ Message = sprintf "Unexpected token: %s" t; Line = lineNum; Col = 1; Context = String.Join("\n", lines) })
+                addError { Message = sprintf "Unexpected token: %s" t; Line = lineNum; Col = 1; Context = t }
                 i <- i + 1
 
         (Seq.toList nodes, i)

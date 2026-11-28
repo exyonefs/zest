@@ -67,13 +67,3 @@ type ZessNode =
     /// @warn / @debug message
     | Warn of message: string * pos: SourcePos
     | Debug of message: string * pos: SourcePos
-
-/// Helper to get position from any node
-module NodePos =
-    let get (node: ZessNode) : SourcePos =
-        match node with
-        | RuleSet(_,_,_,p) | Variable(_,_,_,p) | Mixin(_,_,_,p) | Include(_,_,_,p)
-        | Extend(_,p) | Apply(_,p) | Import(_,p) | Use(_,_,p) | Comment(_,p)
-        | AtRule(_,_,_,p) | CssVarExport(_,_,p) | Each(_,_,_,p) | EachMap(_,_,_,_,p)
-        | For(_,_,_,_,p) | If(_,_,_,p) | Content(p) | Responsive(_,_,p)
-        | Option(_,_,p) | Warn(_,p) | Debug(_,p) -> p

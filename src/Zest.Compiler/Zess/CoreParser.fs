@@ -22,29 +22,27 @@ module CoreParser =
         Message: string
         Line: int
         Col:  int
+        /// The offending source line only. Storing the whole file here would
+        /// retain one full stylesheet copy per error.
         Context: string
     }
     with
         override this.ToString() =
-            let lines = this.Context.Split('\n')
+            // Guard against Col <= 0: String(char, count) throws on a negative
+            // count, which would turn a parse error into a secondary crash.
+            let marker = String(' ', max 0 (this.Col - 1)) + "^"
             let ctx =
-                if this.Line > 0 && this.Line <= lines.Length then
-                    let line = lines.[this.Line - 1]
-                    // Guard against Col <= 0: String(char, count) throws on a
-                    // negative count, which would turn a real parse error into a
-                    // secondary crash while it is being reported.
-                    let marker = String(' ', max 0 (this.Col - 1)) + "^"
-                    sprintf "  %d | %s\n     | %s" this.Line line marker
+                if this.Line > 0 then sprintf "  %d | %s\n     | %s" this.Line this.Context marker
                 else ""
             sprintf "[Zess ERROR] %d:%d\n  %s\n%s" this.Line this.Col this.Message ctx
 
-    let mutable errors = ConcurrentBag<ZessError>()
-    let getErrors() = Seq.toList errors
-    /// Atomically replace the error bag. Assigning a fresh bag while another
-    /// thread enumerates the old one loses nothing (the reader holds its own
-    /// reference); `Interlocked.Exchange` just makes the swap itself visible
-    /// to every thread without a torn read.
-    let clearErrors() = Interlocked.Exchange(&errors, ConcurrentBag<ZessError>()) |> ignore
+    // BundleService compiles files in parallel. A thread-local bag keeps one
+    // file's diagnostics out of another file's report without changing the
+    // parser signatures.
+    let private errorStore = new ThreadLocal<ConcurrentBag<ZessError>>(fun () -> ConcurrentBag<ZessError>())
+    let getErrors() = Seq.toList errorStore.Value
+    let clearErrors() = errorStore.Value <- ConcurrentBag<ZessError>()
+    let addError (e: ZessError) = errorStore.Value.Add e
 
     // ── Regex patterns ──────────────────────────────────────
     // All patterns live at module level with RegexOptions.Compiled: constructing
@@ -55,8 +53,6 @@ module CoreParser =
     let singleCommentRe = Regex(@"(?<!:)//[^\n]*", RegexOptions.Compiled ||| RegexOptions.Multiline)
     // Block /* */ comment — shared with the minifier so the pattern exists once.
     let blockCommentRe  = Regex(@"/\*.*?\*/", RegexOptions.Compiled ||| RegexOptions.Singleline)
-    // Function-call shape used by pipe resolution: fn(args)
-    let pipeCallRe      = Regex(@"^(\w+)\((.*)\)$", RegexOptions.Compiled)
     // Bracket block opener: `[ ` at line start or after whitespace.
     let blockBracketRe  = Regex(@"(\s)\[(\s|$)|^\[(\s|$)", RegexOptions.Compiled)
     let bracketOpenRe   = Regex(@"(\s)\[|^\[", RegexOptions.Compiled)
@@ -66,6 +62,47 @@ module CoreParser =
         // Remove // comments but preserve them in URLs (http://)
         let s = singleCommentRe.Replace(text, "")
         blockCommentRe.Replace(s, "")
+
+    let private mapPairRe = Regex(@"^[""']?([\w.-]+)[""']?\s*:\s*(.+)$", RegexOptions.Compiled)
+
+    /// Parse `(key: value, key2: value2)` map literals. Only top-level commas
+    /// split pairs, so nested lists and function calls stay intact. Returns
+    /// None when any part is not a `key: value` pair.
+    let parseMapValue (raw: string) : (string * string) list option =
+        let t = raw.Trim()
+        if t.Length < 2 || t.[0] <> '(' || t.[t.Length - 1] <> ')' then None
+        else
+            let inner = t.Substring(1, t.Length - 2)
+            let parts = ResizeArray<string>()
+            let sb = StringBuilder()
+            let mutable depth = 0
+            let mutable quote = '\000'
+            for c in inner do
+                if quote <> '\000' then
+                    if c = quote then quote <- '\000'
+                    sb.Append c |> ignore
+                elif c = '"' || c = '\'' then
+                    quote <- c
+                    sb.Append c |> ignore
+                elif c = '(' || c = '[' then
+                    depth <- depth + 1
+                    sb.Append c |> ignore
+                elif c = ')' || c = ']' then
+                    depth <- max 0 (depth - 1)
+                    sb.Append c |> ignore
+                elif c = ',' && depth = 0 then
+                    parts.Add(sb.ToString().Trim())
+                    sb.Clear() |> ignore
+                else sb.Append c |> ignore
+            if sb.Length > 0 then parts.Add(sb.ToString().Trim())
+            let pairs =
+                parts
+                |> Seq.map (fun p ->
+                    let m = mapPairRe.Match(p)
+                    if m.Success then Some(m.Groups.[1].Value, m.Groups.[2].Value.Trim()) else None)
+                |> Seq.choose id
+                |> List.ofSeq
+            if pairs.Length = parts.Count then Some pairs else None
 
     let varPattern    = Regex(@"^\s*\$([\w-]+)\s*:\s*(.+?)(\s+!default)?\s*;?\s*$", RegexOptions.Compiled)
     // F#-style: let name = value  or  let name: type = value
@@ -96,9 +133,7 @@ module CoreParser =
     let warnPat       = Regex(@"^@warn\s+(.+?)\s*;?\s*$", RegexOptions.Compiled)
     let debugPat      = Regex(@"^@debug\s+(.+?)\s*;?\s*$", RegexOptions.Compiled)
     let rspBpMap      = dict ["sm","(min-width:640px)";"md","(min-width:768px)";"lg","(min-width:1024px)";"xl","(min-width:1280px)";"2xl","(min-width:1536px)"]
-    // Frequently used patterns — compiled once, reused across all parses
     let dollarRefRe   = Regex(@"\$([\w-]+)", RegexOptions.Compiled)
-    let bareRefRe     = Regex(@"(?<![a-zA-Z0-9#-])([\w-]+)(?![\w-])", RegexOptions.Compiled)
     // CSS property names/keywords that must never be treated as bare variable
     // references. Hoisted to module level — building this set per-call was a
     // hot-path allocation (it runs for every declaration value).
@@ -143,32 +178,6 @@ module CoreParser =
 
     // ── Variable extraction and resolution ──────────────────
 
-    /// Resolve F#-style pipe operator: fn1(x) |> fn2(y) → fn2(fn1(x), y)
-    /// Also handles: value |> fn2(y) → fn2(value, y)
-    let resolvePipes (value: string) : string =
-        if not (value.Contains("|>")) then value
-        else
-            let parts = value.Split([|"|>"|], StringSplitOptions.None) |> Array.map (fun s -> s.Trim())
-            if parts.Length < 2 then value
-            else
-                let mutable acc = parts.[0]
-                for i in 1..parts.Length-1 do
-                    let next = parts.[i]
-                    // Check if next part is a function call: fn(args)
-                    let fnMatch = pipeCallRe.Match(next)
-                    if fnMatch.Success then
-                        let fnName = fnMatch.Groups.[1].Value
-                        let fnArgs = fnMatch.Groups.[2].Value
-                        // If the function already has args, prepend the piped value
-                        if String.IsNullOrEmpty fnArgs then
-                            acc <- sprintf "%s(%s)" fnName acc
-                        else
-                            acc <- sprintf "%s(%s, %s)" fnName acc fnArgs
-                    else
-                        // Not a function call — just concatenate
-                        acc <- next + " " + acc
-                acc
-
     // ── Regex result cache ──────────────────────────────────
     // Variable resolution is a pure function of (value, vars content), and in
     // the Zess pipeline a vars dictionary is built once and never mutated
@@ -178,7 +187,7 @@ module CoreParser =
     // different content is used.
     let private dictFingerprints = ConditionalWeakTable<IDictionary<string, string>, string>()
     let private resolutionCache = ConcurrentDictionary<string, string>()
-    let private CACHE_MAX_ENTRIES = 4096
+    let private cacheMaxEntries = 4096
 
     let private fingerprintOf (d: IDictionary<string, string>) : string =
         match dictFingerprints.TryGetValue(d) with
@@ -210,28 +219,8 @@ module CoreParser =
             // Blunt size cap: when the cache grows past the bound, drop it all.
             // Keeps memory bounded for long-lived dev servers without needing
             // per-entry eviction bookkeeping.
-            if resolutionCache.Count >= CACHE_MAX_ENTRIES then resolutionCache.Clear()
+            if resolutionCache.Count >= cacheMaxEntries then resolutionCache.Clear()
             resolutionCache.[key] <- result
-
-    let resolveVarRefs (rawVal: string) (d: IDictionary<string, string>) : string =
-        // First resolve $name references (SCSS-style) — always safe
-        let v1 = dollarRefRe.Replace(rawVal, fun mm ->
-            match d.TryGetValue(mm.Groups.[1].Value) with true, vv -> vv | _ -> mm.Value)
-        // Then resolve bare variable names (F#-style) — but only if:
-        // 1. The name is a known variable in the dictionary
-        // 2. The name is NOT a CSS property name or keyword
-        // 3. The name is not preceded by a hyphen (part of a property name like margin-top)
-        // Lookahead excludes hyphen (`(?![\w-])`) so that a hyphenated
-        // variable name such as `font-size` matches as ONE token rather than
-        // splitting at the hyphen. The lookbehind already excludes `-`/`#`,
-        // making both boundaries treat hyphen as a word char.
-        bareRefRe.Replace(v1, fun mm ->
-            let name = mm.Groups.[1].Value
-            if cssKeywords.Contains name then mm.Value
-            else
-                match d.TryGetValue(name) with
-                | true, vv -> vv
-                | _ -> mm.Value)
 
     let extractVars (lines: string seq) =
         let d = Dictionary<string, string>()
@@ -310,7 +299,7 @@ module CoreParser =
                 let rest = t.Substring(sepIdx + 1).Trim()
                 let important = rest.EndsWith("!important")
                 let rawVal = (if important then rest.Substring(0, rest.Length - 10) else rest).Trim()
-                // Defer value resolution to the Compiler — ParserCore is a pure parser.
+                // Defer value resolution to the Compiler — CoreParser is a pure parser.
                 // Pre-resolve $name references to ensure they aren't lost.
                 let value = resolveVars rawVal vars
                 // Handle nested property shorthand: margin.top → margin-top
