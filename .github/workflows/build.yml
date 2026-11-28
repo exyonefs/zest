@@ -137,11 +137,64 @@ jobs:
           path: zest-${{ matrix.rid }}.${{ matrix.ext }}
           retention-days: 30
 
+  # ── Unit tests, CLI integration tests and coverage gate ──
+  test:
+    name: Tests and Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore zest.sln
+
+      - name: Build with portable symbols
+        # Directory.Build.props disables symbols by default; coverlet needs
+        # PDB sequence points to attribute hits to source lines.
+        run: dotnet build zest.sln --configuration Release --no-restore -p:DebugType=portable -p:DebugSymbols=true
+
+      - name: Unit tests (Zest.Compiler) with coverage
+        run: >-
+          dotnet test tests/Zest.Compiler.Tests/Zest.Compiler.Tests.fsproj
+          --configuration Release --no-build
+          --settings tests/coverage.runsettings
+          --collect:"XPlat Code Coverage"
+          --logger "trx;LogFileName=compiler.trx"
+          --results-directory ./artifacts/test-results
+
+      - name: Unit tests (Zest.Markup and Zest.Cli)
+        run: |
+          dotnet test tests/Zest.Markup.Tests/Zest.Markup.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=markup.trx" --results-directory ./artifacts/test-results
+          dotnet test tests/Zest.Cli.Tests/Zest.Cli.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=cli.trx" --results-directory ./artifacts/test-results
+
+      - name: CLI integration tests
+        run: >-
+          dotnet test tests_external/Zest.Cli.IntegrationTests/Zest.Cli.IntegrationTests.fsproj
+          --configuration Release --no-build
+          --logger "trx;LogFileName=integration.trx"
+          --results-directory ./artifacts/test-results
+
+      - name: Enforce core coverage >= 80%
+        run: pwsh -NoProfile -File tests/check-coverage.ps1
+
+      - name: Upload test and coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: ./artifacts/test-results
+          retention-days: 30
+
   # ── Create GitHub Release on tag ─────────────────────────
   release:
     name: Create Release
     runs-on: ubuntu-latest
-    needs: [nuget, build]
+    needs: [nuget, build, test]
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Download all artifacts
