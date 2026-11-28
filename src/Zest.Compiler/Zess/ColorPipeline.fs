@@ -123,6 +123,10 @@ module ColorPipeline =
                 else (c, 0.0, x)
             toHex (int ((r' + m) * 255.0)) (int ((g' + m) * 255.0)) (int ((b' + m) * 255.0))
 
+    /// True hue complement (HSL hue + 180°). The legacy `complement` is a
+    /// per-channel inversion kept because changing it would alter output.
+    let hueComplement (hex: string) = adjustHue hex 180.0
+
     let tint (hex: string) (pct: int) = mix "#ffffff" hex pct
     let shade (hex: string) (pct: int) = mix "#000000" hex pct
 
@@ -144,17 +148,6 @@ module ColorPipeline =
 
     let hsla (h: float) (s: float) (l: float) (a: float) =
         sprintf "hsla(%.0f,%.0f%%,%.0f%%,%.2f)" h s l a
-
-    let scaleColor (hex: string) (satPct: int) (lightPct: int) =
-        match hexToRgb hex with
-        | None -> hex
-        | Some(r, g, b) ->
-            let scaled = saturate hex satPct
-            match hexToRgb scaled with
-            | None -> hex
-            | Some(r2, g2, b2) ->
-                if lightPct > 0 then lighten scaled lightPct
-                else darken scaled (-lightPct)
 
     /// Scale a color's lightness by an amount in [-100, 100]. Positive
     /// lightens toward white, negative darkens toward black. This is the
@@ -189,8 +182,10 @@ module ColorPipeline =
                 (fun (m: Match) -> transparentize m.Groups.[1].Value (float m.Groups.[2].Value))
             Regex(@"mix\(\s*(#[0-9a-fA-F]+|\w+)\s*,\s*(#[0-9a-fA-F]+|\w+)\s*,\s*(\d+)%\s*\)", RegexOptions.Compiled),
                 (fun (m: Match) -> mix m.Groups.[1].Value m.Groups.[2].Value (int m.Groups.[3].Value))
-            Regex(@"complement\(\s*(#[0-9a-fA-F]+|\w+)\s*\)", RegexOptions.Compiled),
+            Regex(@"(?<![\w-])complement\(\s*(#[0-9a-fA-F]+|\w+)\s*\)", RegexOptions.Compiled),
                 (fun (m: Match) -> complement m.Groups.[1].Value)
+            Regex(@"hue-complement\(\s*(#[0-9a-fA-F]+|\w+)\s*\)", RegexOptions.Compiled),
+                (fun (m: Match) -> hueComplement m.Groups.[1].Value)
             Regex(@"grayscale\(\s*(#[0-9a-fA-F]+|\w+)\s*\)", RegexOptions.Compiled),
                 (fun (m: Match) -> grayscale m.Groups.[1].Value)
             Regex(@"invert\(\s*(#[0-9a-fA-F]+|\w+)\s*\)", RegexOptions.Compiled),

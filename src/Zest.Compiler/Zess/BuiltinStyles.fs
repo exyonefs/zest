@@ -50,14 +50,14 @@ module BuiltinStyles =
 .self-center { align-self: center }
 .self-stretch { align-self: stretch }
 
-// Gap
-.gap-0   { gap: 0 }
-.gap-1   { gap: 0.25rem }
-.gap-2   { gap: 0.5rem }
-.gap-3   { gap: 1rem }
-.gap-4   { gap: 1.5rem }
-.gap-5   { gap: 2rem }
-.gap-6   { gap: 3rem }
+// Gap — sibling margins stay within Baseline 2020; flex `gap` does not.
+.gap-0 > * + * { margin-left: 0; margin-top: 0 }
+.gap-1 > * + * { margin-left: 0.25rem; margin-top: 0.25rem }
+.gap-2 > * + * { margin-left: 0.5rem; margin-top: 0.5rem }
+.gap-3 > * + * { margin-left: 1rem; margin-top: 1rem }
+.gap-4 > * + * { margin-left: 1.5rem; margin-top: 1.5rem }
+.gap-5 > * + * { margin-left: 2rem; margin-top: 2rem }
+.gap-6 > * + * { margin-left: 3rem; margin-top: 3rem }
 
 // Margin
 .margin-0  { margin: 0 }
@@ -68,19 +68,19 @@ module BuiltinStyles =
 .margin-5  { margin: 2rem }
 .margin-6  { margin: 3rem }
 .margin-auto { margin: auto }
-.margin-inline-0 { margin-inline: 0 }
-.margin-inline-1 { margin-inline: 0.25rem }
-.margin-inline-2 { margin-inline: 0.5rem }
-.margin-inline-3 { margin-inline: 1rem }
-.margin-inline-4 { margin-inline: 1.5rem }
-.margin-inline-5 { margin-inline: 2rem }
-.margin-inline-auto { margin-inline: auto }
-.margin-block-0 { margin-block: 0 }
-.margin-block-1 { margin-block: 0.25rem }
-.margin-block-2 { margin-block: 0.5rem }
-.margin-block-3 { margin-block: 1rem }
-.margin-block-4 { margin-block: 1.5rem }
-.margin-block-5 { margin-block: 2rem }
+.margin-inline-0 { margin-left: 0; margin-right: 0 }
+.margin-inline-1 { margin-left: 0.25rem; margin-right: 0.25rem }
+.margin-inline-2 { margin-left: 0.5rem; margin-right: 0.5rem }
+.margin-inline-3 { margin-left: 1rem; margin-right: 1rem }
+.margin-inline-4 { margin-left: 1.5rem; margin-right: 1.5rem }
+.margin-inline-5 { margin-left: 2rem; margin-right: 2rem }
+.margin-inline-auto { margin-left: auto; margin-right: auto }
+.margin-block-0 { margin-top: 0; margin-bottom: 0 }
+.margin-block-1 { margin-top: 0.25rem; margin-bottom: 0.25rem }
+.margin-block-2 { margin-top: 0.5rem; margin-bottom: 0.5rem }
+.margin-block-3 { margin-top: 1rem; margin-bottom: 1rem }
+.margin-block-4 { margin-top: 1.5rem; margin-bottom: 1.5rem }
+.margin-block-5 { margin-top: 2rem; margin-bottom: 2rem }
 .margin-top-0 { margin-top: 0 }
 .margin-top-1 { margin-top: 0.25rem }
 .margin-top-2 { margin-top: 0.5rem }
@@ -115,18 +115,18 @@ module BuiltinStyles =
 .padding-4  { padding: 1.5rem }
 .padding-5  { padding: 2rem }
 .padding-6  { padding: 3rem }
-.padding-inline-0 { padding-inline: 0 }
-.padding-inline-1 { padding-inline: 0.25rem }
-.padding-inline-2 { padding-inline: 0.5rem }
-.padding-inline-3 { padding-inline: 1rem }
-.padding-inline-4 { padding-inline: 1.5rem }
-.padding-inline-5 { padding-inline: 2rem }
-.padding-block-0 { padding-block: 0 }
-.padding-block-1 { padding-block: 0.25rem }
-.padding-block-2 { padding-block: 0.5rem }
-.padding-block-3 { padding-block: 1rem }
-.padding-block-4 { padding-block: 1.5rem }
-.padding-block-5 { padding-block: 2rem }
+.padding-inline-0 { padding-left: 0; padding-right: 0 }
+.padding-inline-1 { padding-left: 0.25rem; padding-right: 0.25rem }
+.padding-inline-2 { padding-left: 0.5rem; padding-right: 0.5rem }
+.padding-inline-3 { padding-left: 1rem; padding-right: 1rem }
+.padding-inline-4 { padding-left: 1.5rem; padding-right: 1.5rem }
+.padding-inline-5 { padding-left: 2rem; padding-right: 2rem }
+.padding-block-0 { padding-top: 0; padding-bottom: 0 }
+.padding-block-1 { padding-top: 0.25rem; padding-bottom: 0.25rem }
+.padding-block-2 { padding-top: 0.5rem; padding-bottom: 0.5rem }
+.padding-block-3 { padding-top: 1rem; padding-bottom: 1rem }
+.padding-block-4 { padding-top: 1.5rem; padding-bottom: 1.5rem }
+.padding-block-5 { padding-top: 2rem; padding-bottom: 2rem }
 .padding-top-0 { padding-top: 0 }
 .padding-top-1 { padding-top: 0.25rem }
 .padding-top-2 { padding-top: 0.5rem }
@@ -489,13 +489,6 @@ $bg-alt:     #f9fafb !default
 .filter-hue-rotate { filter: hue-rotate(90deg) }
 .filter-drop-shadow { filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1)) }
 
-// Backdrop filter
-.backdrop-blur-sm   { backdrop-filter: blur(4px) }
-.backdrop-blur      { backdrop-filter: blur(8px) }
-.backdrop-blur-md   { backdrop-filter: blur(12px) }
-.backdrop-blur-lg   { backdrop-filter: blur(16px) }
-.backdrop-grayscale { backdrop-filter: grayscale(100%) }
-
 // Transform
 .transform          { transform: none }
 .transform-gpu      { transform: translateZ(0) }
@@ -529,20 +522,13 @@ $bg-alt:     #f9fafb !default
     /// Layout and container utilities
     let layoutUtilities = """
 // ── Layout Utilities ──────────────────────────────────────
-.container { max-width: 1280px; margin-inline: auto; padding-inline: 1rem }
-.container-sm { max-width: 640px; margin-inline: auto; padding-inline: 1rem }
-.container-md { max-width: 768px; margin-inline: auto; padding-inline: 1rem }
-.container-lg { max-width: 1024px; margin-inline: auto; padding-inline: 1rem }
-.container-xl { max-width: 1280px; margin-inline: auto; padding-inline: 1rem }
-.container-2xl { max-width: 1536px; margin-inline: auto; padding-inline: 1rem }
-.container-fluid { width: 100%; padding-inline: 1rem }
-
-// Aspect ratio
-.aspect-square { aspect-ratio: 1 / 1 }
-.aspect-video { aspect-ratio: 16 / 9 }
-.aspect-photo { aspect-ratio: 4 / 3 }
-.aspect-wide { aspect-ratio: 21 / 9 }
-.aspect-auto { aspect-ratio: auto }
+.container { max-width: 1280px; margin-left: auto; margin-right: auto; padding-left: 1rem; padding-right: 1rem }
+.container-sm { max-width: 640px; margin-left: auto; margin-right: auto; padding-left: 1rem; padding-right: 1rem }
+.container-md { max-width: 768px; margin-left: auto; margin-right: auto; padding-left: 1rem; padding-right: 1rem }
+.container-lg { max-width: 1024px; margin-left: auto; margin-right: auto; padding-left: 1rem; padding-right: 1rem }
+.container-xl { max-width: 1280px; margin-left: auto; margin-right: auto; padding-left: 1rem; padding-right: 1rem }
+.container-2xl { max-width: 1536px; margin-left: auto; margin-right: auto; padding-left: 1rem; padding-right: 1rem }
+.container-fluid { width: 100%; padding-left: 1rem; padding-right: 1rem }
 
 // Object fit
 .object-contain { object-fit: contain }
@@ -569,11 +555,13 @@ $bg-alt:     #f9fafb !default
 // common breakpoints and centers itself with responsive padding.
 @mixin responsive-container {
   width: 100%
-  margin-inline: auto
-  padding-inline: 1rem
-  @media (min-width: 640px)  { max-width: 640px; padding-inline: 1.5rem }
+  margin-left: auto
+  margin-right: auto
+  padding-left: 1rem
+  padding-right: 1rem
+  @media (min-width: 640px)  { max-width: 640px; padding-left: 1.5rem; padding-right: 1.5rem }
   @media (min-width: 768px)  { max-width: 768px }
-  @media (min-width: 1024px) { max-width: 1024px; padding-inline: 2rem }
+  @media (min-width: 1024px) { max-width: 1024px; padding-left: 2rem; padding-right: 2rem }
   @media (min-width: 1280px) { max-width: 1280px }
   @media (min-width: 1536px) { max-width: 1536px }
 }
@@ -627,6 +615,7 @@ $bg-alt:     #f9fafb !default
 .stack > * + * { margin-top: 1rem }
 .stack-sm > * + * { margin-top: 0.5rem }
 .stack-lg > * + * { margin-top: 2rem }
-.cluster { display: flex; flex-wrap: wrap; gap: 0.5rem }
+.cluster { display: flex; flex-wrap: wrap }
+.cluster > * + * { margin-left: 0.5rem; margin-top: 0.5rem }
 """
 

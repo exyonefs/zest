@@ -59,7 +59,7 @@
 
 - **Built-in image processor** — Compress, downscale, convert to WebP and thumbnail every image a site references, then rewrite the references — including `og:image` and CSS `url()` — to the processed files, to a unified output directory, or to an image-host / CDN URL. Driven from `_finalize.fsx` through one entry point.
 
-- **Zess** — A CSS superset with nesting, F#-style `let` bindings, math expressions, color functions, and mixins — compiled to standard CSS.
+- **Zess** — A CSS superset with nesting, F#-style `let` bindings, math expressions, color functions, and mixins — compiled to standard CSS. Control flow includes `@if` / `@else if` / `@else`, `@each` over lists and `(key: value)` maps, and `@for`. `@apply` covers both primitive and composed utility classes. Engine-generated CSS and all built-in utilities stay within the 2020 CSS field baseline (no logical properties, `aspect-ratio`, `backdrop-filter` or flex `gap`); newer syntax written by the author passes through unchanged. Source maps are available via `Zess.processTextWithMap` and `zest zess <file.zess> --map`.
 
 - **Zeta templates** — `.zeta` files (and Nunjucks-compatible `.njk` files) support variables, filters, `{% if %}` / `{% for %}`, template inheritance with `{% extends %}` / `{% block %}`, `{% include %}`, and macros, plus the Zest API (`site`, `page`, `pages`, `tags`, `collections`).
 

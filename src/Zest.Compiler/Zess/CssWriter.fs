@@ -97,22 +97,29 @@ module CssWriter =
     module UtilityRegistry =
         let private classCache = ConcurrentDictionary<string, Declaration list>()
 
+        let private warnedUnknown = System.Collections.Concurrent.ConcurrentDictionary<string, unit>()
+
         let private parseUtilities () =
-            let source = BuiltinStyles.builtinUtilities
-            let nodes = Parser.parse source
-            for node in nodes do
-                match node with
-                | RuleSet(sel, decls, _, _) ->
-                    let cls = sel.Trim()
-                    if cls.StartsWith(".") then
-                        classCache.[cls.Substring(1)] <- decls
-                | _ -> ()
+            // @use "zest:utilities" exposes both primitive and composed
+            // classes; @apply must see the same set.
+            for source in [ BuiltinStyles.builtinUtilities; BuiltinStyles.compositionUtilities ] do
+                let nodes = Parser.parse source
+                for node in nodes do
+                    match node with
+                    | RuleSet(sel, decls, _, _) ->
+                        let cls = sel.Trim()
+                        if cls.StartsWith(".") then
+                            classCache.[cls.Substring(1)] <- decls
+                    | _ -> ()
 
         let getDecls (className: string) : Declaration list =
             if classCache.Count = 0 then parseUtilities ()
             match classCache.TryGetValue(className) with
             | true, decls -> decls
-            | _ -> []
+            | _ ->
+                warnedUnknown.TryAdd(className, ()) |> ignore
+                eprintfn "[Zess WARN] @apply: unknown utility class '%s'" className
+                []
 
     /// Collect all declarations from matching rules (for @extend)
     let private collectExtendDecls (selector: string) (allNodes: ZessNode list) : Declaration list =
@@ -167,11 +174,12 @@ module CssWriter =
         |> Seq.filter (fun p -> p.Length > 0)
         |> List.ofSeq
 
-    /// Combine a parent prefix with one child selector part.
+    /// Combine a parent prefix with one child selector part. `&` may appear
+    /// anywhere in the child (e.g. `.active &`), so it is replaced globally.
     let private combineSelector (parent: string) (child: string) : string =
         if String.IsNullOrEmpty parent then child
         elif String.IsNullOrEmpty child then parent
-        elif child.StartsWith("&") then parent + child.Substring(1)
+        elif child.Contains("&") then child.Replace("&", parent)
         elif child.StartsWith(":") || child.StartsWith("::") then parent + child
         elif child.StartsWith("@") then child
         else parent + " " + child
@@ -188,6 +196,29 @@ module CssWriter =
                 for cp in childParts do
                     yield combineSelector pp cp ]
             |> String.concat ", "
+
+    /// Substitute loop variables in selectors, declarations and nested nodes.
+    /// Both `$name` and `#{$name}` interpolation are supported.
+    let private substituteNodeVars (bindings: (string * string) list) (nodes: ZessNode list) : ZessNode list =
+        let repl (s: string) =
+            bindings
+            |> List.fold (fun (acc: string) (name: string, value: string) ->
+                acc.Replace("#{$" + name + "}", value).Replace("$" + name, value)) s
+        let rec go ns =
+            [ for n in ns do
+                match n with
+                | RuleSet(sel, decls, children, pos) ->
+                    yield RuleSet(repl sel, decls |> List.map (fun d -> { d with Value = repl d.Value }), go children, pos)
+                | AtRule(name, prms, body, pos) -> yield AtRule(name, repl prms, go body, pos)
+                | Responsive(bp, body, pos) -> yield Responsive(repl bp, go body, pos)
+                | Mixin(name, parms, body, pos) -> yield Mixin(name, parms, go body, pos)
+                | Include(name, args, content, pos) -> yield Include(name, args |> List.map repl, go content, pos)
+                | Each(vn, items, body, pos) -> yield Each(vn, items |> List.map repl, go body, pos)
+                | EachMap(k, v, mapName, body, pos) -> yield EachMap(k, v, mapName, go body, pos)
+                | For(vn, from, through, body, pos) -> yield For(vn, from, through, go body, pos)
+                | If(cond, body, elseBody, pos) -> yield If(repl cond, go body, elseBody |> Option.map go, pos)
+                | other -> yield other ]
+        go nodes
 
     /// Expand @include by resolving mixin body with argument substitution
     let private expandMixin
@@ -352,9 +383,13 @@ module CssWriter =
         // Collect all nodes for @extend resolution
         let allNodes = nodes
 
-        // Resolve bare variable references in a value string
-        let resolveBareVarsInCompile (value: string) : string =
-            Evaluator.resolveValue value vars
+        /// Emit a single declaration with its vendor prefixes.
+        let emitDeclLine (indent: string) (d: Declaration) =
+            let imp = if d.Important then " !important" else ""
+            let rv = Evaluator.resolveValue d.Value vars
+            let v = Evaluator.normalizePropertyValue d.Property rv
+            for (p, v2) in AutoPrefixer.prefix d.Property v do
+                sb.AppendLine(sprintf "%s%s: %s%s;" indent p v2 imp) |> ignore
 
         let rec emitNodes (nodes: ZessNode list) (parent: string) =
             for node in nodes do
@@ -376,32 +411,21 @@ module CssWriter =
 
                 | Each(varName, items, body, _) ->
                     for item in items do
-                        let expandedBody =
-                            body |> List.map (function
-                                | RuleSet(sel, decls, ch, pos) ->
-                                    let newSel = sel.Replace("#{$" + varName + "}", item).Replace("$" + varName, item)
-                                    let newDecls = decls |> List.map (fun d ->
-                                        { d with Value = d.Value.Replace("$" + varName, item) })
-                                    RuleSet(newSel, newDecls, ch, pos)
-                                | other -> other)
-                        emitNodes expandedBody parent
+                        emitNodes (substituteNodeVars [ varName, item ] body) parent
 
                 | EachMap(keyVar, valVar, mapName, body, _) ->
-                    // Simple map support: look for $mapName in vars as "(k:v, k:v, ...)"
-                    // This is a simplified implementation
-                    ()
+                    match vars.TryGetValue mapName with
+                    | true, raw ->
+                        match CoreParser.parseMapValue (Evaluator.resolveValue raw vars) with
+                        | Some pairs ->
+                            for key, value in pairs do
+                                emitNodes (substituteNodeVars [ keyVar, key; valVar, value ] body) parent
+                        | None -> eprintfn "[Zess WARN] @each: '$%s' is not a map literal" mapName
+                    | _ -> eprintfn "[Zess WARN] @each: unknown map '$%s'" mapName
 
                 | For(varName, from, through, body, _) ->
                     for i in from..through do
-                        let expandedBody =
-                            body |> List.map (function
-                                | RuleSet(sel, decls, ch, pos) ->
-                                    let newSel = sel.Replace("#{$" + varName + "}", string i).Replace("$" + varName, string i)
-                                    let newDecls = decls |> List.map (fun d ->
-                                        { d with Value = d.Value.Replace("$" + varName, string i) })
-                                    RuleSet(newSel, newDecls, ch, pos)
-                                | other -> other)
-                        emitNodes expandedBody parent
+                        emitNodes (substituteNodeVars [ varName, string i ] body) parent
 
                 | If(cond, body, elseBody, _) ->
                     // The condition must see the real variable table: passing an
@@ -437,11 +461,7 @@ module CssWriter =
                     sb.AppendLine(sprintf "%s {" fullRule) |> ignore
                     if not (String.IsNullOrEmpty parent) && inlineDecls.Length > 0 then
                         sb.AppendLine(sprintf "  %s {" parent) |> ignore
-                        for d in inlineDecls do
-                            let imp = if d.Important then " !important" else ""
-                            let rv = Evaluator.resolveValue d.Value vars
-                            for (p, v) in AutoPrefixer.prefix d.Property rv do
-                                sb.AppendLine(sprintf "    %s: %s%s;" p v imp) |> ignore
+                        for d in inlineDecls do emitDeclLine "    " d
                         sb.AppendLine("  }") |> ignore
                     emitNodes nestedRules parent
                     sb.AppendLine("}") |> ignore
@@ -472,10 +492,7 @@ module CssWriter =
                     let extDecls = collectExtendDecls extSel allNodes
                     if extDecls.Length > 0 then
                         sb.AppendLine(sprintf "%s {" parent) |> ignore
-                        for d in extDecls do
-                            let imp = if d.Important then " !important" else ""
-                            let rv = Evaluator.resolveValue d.Value vars
-                            sb.AppendLine(sprintf "  %s: %s%s;" d.Property rv imp) |> ignore
+                        for d in extDecls do emitDeclLine "  " d
                         sb.AppendLine("}") |> ignore
 
                 | Apply(classes, _) ->
@@ -487,19 +504,19 @@ module CssWriter =
                     for cls in classes do
                         let className = cls.Trim().TrimStart('.')
                         let utilDecls = UtilityRegistry.getDecls className
-                        for d in utilDecls do
-                            let imp = if d.Important then " !important" else ""
-                            let rv = Evaluator.resolveValue d.Value vars
-                            let v = Evaluator.normalizePropertyValue d.Property rv
-                            for (p, v2) in AutoPrefixer.prefix d.Property v do
-                                sb.AppendLine(sprintf "  %s: %s%s;" p v2 imp) |> ignore
+                        for d in utilDecls do emitDeclLine "  " d
 
                 | Content _ -> ()  // handled in expandMixin
 
                 | AtRule(name, prms, body, _) ->
                     let fullRule = if prms.Length > 0 then sprintf "%s %s" name prms else name
                     sb.AppendLine(sprintf "%s {" fullRule) |> ignore
-                    emitNodes body ""
+                    // @supports and similar grouping rules nested inside a
+                    // selector keep the parent; keyframes/font faces do not.
+                    let scoped =
+                        name.StartsWith("@keyframes") || name = "@font-face" ||
+                        name = "@page" || name.StartsWith("@layer")
+                    emitNodes body (if scoped then "" else parent)
                     sb.AppendLine("}") |> ignore
 
                 | RuleSet(selector, decls, children, _) ->
@@ -550,12 +567,7 @@ module CssWriter =
                     let emitDecls (sel: string) (ds: Declaration list) =
                         if ds.Length > 0 && not (String.IsNullOrEmpty sel) then
                             sb.AppendLine(sprintf "%s {" sel) |> ignore
-                            for d in ds do
-                                let imp = if d.Important then " !important" else ""
-                                let rv = Evaluator.resolveValue d.Value vars
-                                let v = Evaluator.normalizePropertyValue d.Property rv
-                                for (p, v2) in AutoPrefixer.prefix d.Property v do
-                                    sb.AppendLine(sprintf "  %s: %s%s;" p v2 imp) |> ignore
+                            for d in ds do emitDeclLine "  " d
                             sb.AppendLine("}") |> ignore
 
                     if String.IsNullOrEmpty fullSel then
@@ -563,20 +575,10 @@ module CssWriter =
                         if not (String.IsNullOrEmpty parent) && allDecls.Length > 0 then
                             emitDecls parent allDecls
                         else
-                            for d in allDecls do
-                                let imp = if d.Important then " !important" else ""
-                                let rv = Evaluator.resolveValue d.Value vars
-                                let v = Evaluator.normalizePropertyValue d.Property rv
-                                for (p, v2) in AutoPrefixer.prefix d.Property v do
-                                    sb.AppendLine(sprintf "  %s: %s%s;" p v2 imp) |> ignore
+                            for d in allDecls do emitDeclLine "  " d
                     elif fullSel.StartsWith("@") then
                         sb.AppendLine(sprintf "%s {" fullSel) |> ignore
-                        for d in allDecls do
-                            let imp = if d.Important then " !important" else ""
-                            let rv = Evaluator.resolveValue d.Value vars
-                            let v = Evaluator.normalizePropertyValue d.Property rv
-                            for (p, v2) in AutoPrefixer.prefix d.Property v do
-                                sb.AppendLine(sprintf "    %s: %s%s;" p v2 imp) |> ignore
+                        for d in allDecls do emitDeclLine "    " d
                         emitNodes nestedRules ""
                         emitNodes otherNodes ""
                         sb.AppendLine("}") |> ignore
@@ -603,3 +605,73 @@ module CssWriter =
             let result = compileCore nodes vars
             CompileCache.storeResult nodes vars result
             result
+
+    /// Line-level source map generation. Emitted rule selectors are mapped to
+    /// their AST source positions; declarations inherit their rule's line.
+    module SourceMap =
+        let private alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+        let private encodeVlq (value: int) =
+            let mutable v = if value < 0 then ((-value) <<< 1) + 1 else value <<< 1
+            let sb = StringBuilder()
+            while v >= 32 do
+                sb.Append(alphabet.[(v &&& 31) ||| 32]) |> ignore
+                v <- v >>> 5
+            sb.Append(alphabet.[v]) |> ignore
+            sb.ToString()
+
+        let private escapeJson (s: string) = s.Replace("\\", "\\\\").Replace("\"", "\\\"")
+
+        let private collect (nodes: ZessNode list) =
+            let rec loop ns =
+                [ for n in ns do
+                    match n with
+                    | RuleSet(sel, _, _, p) -> yield (sel.Trim(), p)
+                    | AtRule(name, prms, body, p) ->
+                        yield ((if prms.Length > 0 then name + " " + prms else name).Trim(), p)
+                        yield! loop body
+                    | Responsive(bp, body, p) ->
+                        yield ("@media " + bp, p)
+                        yield! loop body
+                    | Mixin(_, _, body, _) | Each(_, _, body, _) | For(_, _, _, body, _)
+                    | If(_, body, _, _) -> yield! loop body
+                    | Include(_, _, content, _) -> yield! loop content
+                    | _ -> () ]
+            loop nodes
+
+        /// Build a source map v3 document for `css` using AST source positions.
+        let build (sourceName: string) (css: string) (nodes: ZessNode list) : string =
+            let lines = css.Split('\n')
+            let found = ResizeArray<int * int * int * int>()
+            for selector, pos in collect nodes do
+                let needle = selector + " {"
+                for i in 0 .. lines.Length - 1 do
+                    if lines.[i].TrimStart().StartsWith(needle) then
+                        found.Add(i, 0, pos.Line - 1, pos.Col - 1)
+            let ordered = found |> Seq.sortBy id |> List.ofSeq
+            let sb = StringBuilder()
+            let mutable generatedLine = 0
+            let mutable prevSourceLine = 0
+            let mutable prevSourceCol = 0
+            let mutable firstSegment = true
+            for (genLine, genCol, srcLine, srcCol) in ordered do
+                while generatedLine < genLine do
+                    sb.Append(';') |> ignore
+                    generatedLine <- generatedLine + 1
+                if not firstSegment then sb.Append(',') |> ignore
+                firstSegment <- false
+                sb.Append(encodeVlq genCol).Append(',')
+                  .Append(encodeVlq 0).Append(',')
+                  .Append(encodeVlq (srcLine - prevSourceLine)).Append(',')
+                  .Append(encodeVlq (srcCol - prevSourceCol)) |> ignore
+                prevSourceLine <- srcLine
+                prevSourceCol <- srcCol
+            sprintf "{\"version\":3,\"file\":\"%s\",\"sources\":[\"%s\"],\"names\":[],\"mappings\":\"%s\"}"
+                (escapeJson sourceName) (escapeJson sourceName) (sb.ToString())
+
+    /// Compile and return (css, sourceMapJson). The cached `compile` remains
+    /// the hot path for callers that do not need mappings.
+    let compileWithMap (sourceName: string) (nodes: ZessNode list)
+                       (vars: IDictionary<string, string>) : string * string =
+        let css = compile nodes vars
+        css, SourceMap.build sourceName css nodes
