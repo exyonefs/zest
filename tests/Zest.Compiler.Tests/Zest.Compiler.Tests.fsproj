@@ -39,6 +39,7 @@
     <Compile Include="Rendering\ElementsAndModifiersTests.fs" />
     <Compile Include="Rendering\FormattingTests.fs" />
     <Compile Include="Rendering\MarkdownAndAuthoringTests.fs" />
+    <Compile Include="Rendering\PageBuilderTests.fs" />
     <Compile Include="Build\PermalinkRouterTests.fs" />
     <Compile Include="Build\FrontMatterParserTests.fs" />
     <Compile Include="Build\LocaleLoaderTests.fs" />

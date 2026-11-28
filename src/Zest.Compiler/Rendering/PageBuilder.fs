@@ -19,9 +19,12 @@ type PageBuilder () =
     member _.Yield(nodes: HtmlNode list) : ContentPage =
         { ContentPage.empty with ContentNodes = nodes }
 
-    /// Implicit yield from a string (auto-wraps as Text node).
+    /// Implicit yield from a string. A `.zest.fsx` writes markup, and every
+    /// `Zest.Markup.Dsl` helper returns an HTML string, so a bare string is
+    /// appended as a `Raw` node rather than escaped as text — `page { div [] [] }`
+    /// has to mean the element, not `&lt;div&gt;`.
     member _.Yield(text: string) : ContentPage =
-        { ContentPage.empty with ContentNodes = [Text text] }
+        { ContentPage.empty with ContentNodes = [Raw text] }
 
     /// Combine two page states by concatenating their content nodes.
     member _.Combine(a: ContentPage, b: ContentPage) : ContentPage =

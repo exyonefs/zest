@@ -105,6 +105,13 @@ module FsiRunner =
         sb.AppendLine("open Zest.Markup.Values") |> ignore
         sb.AppendLine("open Zest.Markup.Seo") |> ignore
         sb.AppendLine("open Zest.Markup.Feeds") |> ignore
+        // `page { … }` is bound as a value rather than reached through
+        // `open Zest.Compiler.Rendering`: that namespace carries the
+        // `[<AutoOpen>]` Elements/Attributes modules, whose `div`/`text`/`br`
+        // would shadow the string-returning `Zest.Markup.Dsl` helpers this
+        // preamble just opened. A single binding adds the CE without the
+        // shadowing.
+        sb.AppendLine("let page = Zest.Compiler.Rendering.PageBuilder()") |> ignore
         sb.AppendLine("""let consoleLog (message: string) = eprintfn "[DEBUG] %s" message""") |> ignore
         sb.ToString()
 
@@ -268,6 +275,9 @@ module FsiRunner =
         sb.AppendLine("open Zest.Markup.Values") |> ignore
         sb.AppendLine("open Zest.Markup.Seo") |> ignore
         sb.AppendLine("open Zest.Markup.Feeds") |> ignore
+        // Same `page` binding as `buildPreamble` — keep the two preambles
+        // identical so a page and a layout see the same DSL surface.
+        sb.AppendLine("let page = Zest.Compiler.Rendering.PageBuilder()") |> ignore
         sb.AppendLine("""let consoleLog (message: string) = eprintfn "[DEBUG] %s" message""") |> ignore
         sb.ToString()
 
