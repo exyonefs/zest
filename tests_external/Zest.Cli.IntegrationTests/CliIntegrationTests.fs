@@ -7,6 +7,15 @@ open Zest.Cli.IntegrationTests.CliProcess
 
 module CliIntegrationTests =
 
+    /// The site tagline the starter declares in its _config.toml.
+    let private siteTagline (projectDir: string) : string =
+        File.ReadAllLines(Path.Combine(projectDir, "_config.toml"))
+        |> Array.pick (fun line ->
+            let entry = line.Trim()
+            if entry.StartsWith "description" && entry.Contains "=" then
+                Some(entry.Substring(entry.IndexOf '"').Trim '"')
+            else None)
+
     [<Fact>]
     let Version_NoArgs_ReturnsZero () =
         withTempSite (fun dir ->
@@ -111,6 +120,20 @@ module CliIntegrationTests =
             let html = File.ReadAllText output
             Assert.Contains("Hello, Zest", html)
             Assert.Contains("<html", html))
+
+    [<Fact>]
+    let BuildStarter_HomePage_PrintsSiteTaglineOnce () =
+        withTempSite (fun dir ->
+            let initResult = run dir [ "init"; dir; "--quiet" ]
+            Assert.Equal(0, initResult.ExitCode)
+            let buildResult = run dir [ "build"; dir; "--no-incremental" ]
+            Assert.Equal(0, buildResult.ExitCode)
+            // The head carries the tagline twice (description and og:description);
+            // only the body is counted, where the listing prints it once as its lead.
+            let html = File.ReadAllText(Path.Combine(dir, "_site", "index.html"))
+            let body = html.Substring(html.IndexOf "<body")
+            let occurrences = body.Split([| siteTagline dir |], StringSplitOptions.None).Length - 1
+            Assert.Equal(1, occurrences))
 
     [<Fact>]
     let Clean_RemovesBuiltOutput () =
