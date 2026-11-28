@@ -22,5 +22,6 @@
     <Compile Include="..\Shared\TestSupport.fs" Link="TestSupport.fs" />
     <Compile Include="CliOptionsTests.fs" />
     <Compile Include="ConfigLoaderTests.fs" />
+    <Compile Include="LiveReloadScriptTests.fs" />
   </ItemGroup>
 </Project>

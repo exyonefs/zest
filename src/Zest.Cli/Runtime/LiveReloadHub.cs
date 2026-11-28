@@ -415,7 +415,10 @@ public class LiveReloadHub : IDisposable
     // the browser runs on.
     var host = window.location.hostname || 'localhost';
     var connected = false;
-    var wsFallbackTimer = null;
+    var ws = null;
+    var es = null;
+    var fallbackTimer = null;
+    var mode = null;
 
     function handleMessage(data) {{
         try {{
@@ -444,44 +447,78 @@ public class LiveReloadHub : IDisposable
         }}
     }}
 
+    function clearFallbackTimer() {{
+        if (fallbackTimer) {{
+            clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+        }}
+    }}
+
+    function closeWebSocket() {{
+        clearFallbackTimer();
+        if (!ws) return;
+        // Drop the handlers first: a close we initiate must not schedule a retry.
+        ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+        try {{ ws.close(); }} catch(_) {{}}
+        ws = null;
+    }}
+
+    function closeEventSource() {{
+        if (!es) return;
+        es.onmessage = es.onerror = null;
+        try {{ es.close(); }} catch(_) {{}}
+        es = null;
+    }}
+
+    // A drop after the server has talked to us means it restarted: reload.
+    // Before the first message the transport is merely unusable — retry it.
+    function onConnectionLost(retry) {{
+        if (connected) {{
+            setTimeout(function(){{ window.location.reload(); }}, 1000);
+        }} else {{
+            setTimeout(retry, 3000);
+        }}
+    }}
+
     function tryWebSocket() {{
-        var ws = new WebSocket('ws://' + host + ':' + port + '/livereload');
+        if (mode === 'sse') return;
+        mode = 'ws';
+        ws = new WebSocket('ws://' + host + ':' + port + '/livereload');
         // Fallback to SSE if WebSocket doesn't connect within 2 seconds
-        wsFallbackTimer = setTimeout(function() {{
-            ws.close();
+        fallbackTimer = setTimeout(function() {{
+            fallbackTimer = null;
             tryEventSource();
         }}, 2000);
 
         ws.onopen = function() {{
-            if (wsFallbackTimer) clearTimeout(wsFallbackTimer);
+            clearFallbackTimer();
         }};
         ws.onmessage = function(e) {{
-            if (wsFallbackTimer) clearTimeout(wsFallbackTimer);
+            clearFallbackTimer();
             handleMessage(e.data);
         }};
         ws.onclose = function() {{
-            if (wsFallbackTimer) clearTimeout(wsFallbackTimer);
-            if (connected) {{
-                setTimeout(function(){{ window.location.reload(); }}, 1000);
-            }} else {{
-                setTimeout(tryWebSocket, 3000);
-            }}
+            closeWebSocket();
+            if (mode === 'sse') return;
+            onConnectionLost(tryWebSocket);
         }};
         ws.onerror = function() {{}};
     }}
 
     function tryEventSource() {{
-        var es = new EventSource('/__zest_livereload_events');
+        // Falling back is terminal for the WebSocket path. Retrying both would
+        // open a new stream every few seconds while the previous one stays
+        // connected, leaking SSE clients on the server and flooding its log.
+        mode = 'sse';
+        closeWebSocket();
+        closeEventSource();
+        es = new EventSource('/__zest_livereload_events');
         es.onmessage = function(e) {{
             handleMessage(e);
         }};
         es.onerror = function() {{
-            es.close();
-            if (connected) {{
-                setTimeout(function(){{ window.location.reload(); }}, 1000);
-            }} else {{
-                setTimeout(tryWebSocket, 3000);
-            }}
+            closeEventSource();
+            onConnectionLost(tryEventSource);
         }};
     }}
 
