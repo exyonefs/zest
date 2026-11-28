@@ -34,6 +34,10 @@ public static class LogWriter
     private static bool _logTimestamps = true;
     private static string? _logFilePath;
     private static readonly object _fileLock = new();
+    // Console lines are built piecewise to colour each field, so a second
+    // thread would splice its output into the middle of one (a burst of
+    // request logs, such as SSE clients disconnecting, does exactly that).
+    private static readonly object _consoleLock = new();
 
     /// <summary>Current minimum log level (entries below this are filtered out).</summary>
     public static Level MinLevel => _minLevel;
@@ -148,25 +152,28 @@ public static class LogWriter
             >= 400 and < 500 => ConsoleColor.Yellow,
             _ => ConsoleColor.Red
         };
-        Console.ForegroundColor = ConsoleColor.DarkGray;
-        Console.Write($"{_indent}{method,-6} ");
-        Console.ForegroundColor = statusColor;
-        Console.Write($"{status} ");
-        Console.ForegroundColor = ConsoleColor.Gray;
-        WriteDuration(durationMs);
-        Console.Write($" {path}");
-        if (bytesServed.HasValue)
+        lock (_consoleLock)
         {
             Console.ForegroundColor = ConsoleColor.DarkGray;
-            Console.Write($"  {HttpResponses.FormatBytes(bytesServed.Value)}");
+            Console.Write($"{_indent}{method,-6} ");
+            Console.ForegroundColor = statusColor;
+            Console.Write($"{status} ");
+            Console.ForegroundColor = ConsoleColor.Gray;
+            WriteDuration(durationMs);
+            Console.Write($" {path}");
+            if (bytesServed.HasValue)
+            {
+                Console.ForegroundColor = ConsoleColor.DarkGray;
+                Console.Write($"  {HttpResponses.FormatBytes(bytesServed.Value)}");
+            }
+            if (cacheHit == true)
+            {
+                Console.ForegroundColor = ConsoleColor.Cyan;
+                Console.Write("  (cached)");
+            }
+            Console.ResetColor();
+            Console.WriteLine();
         }
-        if (cacheHit == true)
-        {
-            Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.Write("  (cached)");
-        }
-        Console.ResetColor();
-        Console.WriteLine();
     }
 
     private static void WriteDuration(long ms)
@@ -347,18 +354,21 @@ public static class LogWriter
         };
         try
         {
-            Console.ForegroundColor = color;
-            if (level == Level.Error)
+            lock (_consoleLock)
             {
-                Console.Error.WriteLine(line.TrimEnd());
-                Console.Error.Flush();
+                Console.ForegroundColor = color;
+                if (level == Level.Error)
+                {
+                    Console.Error.WriteLine(line.TrimEnd());
+                    Console.Error.Flush();
+                }
+                else
+                {
+                    Console.WriteLine(line.TrimEnd());
+                    Console.Out.Flush();
+                }
+                Console.ResetColor();
             }
-            else
-            {
-                Console.WriteLine(line.TrimEnd());
-                Console.Out.Flush();
-            }
-            Console.ResetColor();
         }
         catch { /* ignore IO errors during logging */ }
 
