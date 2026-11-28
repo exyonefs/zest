@@ -48,8 +48,10 @@ module SitePaths =
     /// Convert a path to forward-slash form so glob patterns and stored paths
     /// are OS-independent.
     let internal toSlashes (path: string) =
-        if isNull path then ""
-        else path.Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/')
+        // Replace the backslash literally: on Linux '/' is both the directory
+        // and the alternate separator, so keying off the platform separators
+        // would leave Windows-style paths untouched there.
+        if isNull path then "" else path.Replace('\\', '/')
 
     /// Join a relative directory onto the project root and normalise it.
     ///
