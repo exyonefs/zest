@@ -49,15 +49,22 @@ module Stylesheet =
 
     // ── CSS Compilation helpers ─────────────────────────────
 
+    /// Append one line terminated by LF.
+    ///
+    /// Never use StringBuilder.AppendLine here: it emits CRLF on Windows, so
+    /// the same stylesheet would differ byte for byte when built on another host.
+    let private appendLine (sb: StringBuilder) (text: string) =
+        sb.Append(text).Append('\n') |> ignore
+
     /// Compile a list of CssRules into a CSS string.
     let compileStylesheet (rules: CssRule list) : string =
         let sb = StringBuilder()
         for rule in rules do
             if not (List.isEmpty rule.Declarations) then
-                sb.AppendLine(sprintf "%s {" rule.Selector) |> ignore
+                appendLine sb (sprintf "%s {" rule.Selector)
                 for decl in rule.Declarations do
-                    sb.AppendLine(sprintf "  %s: %s;" decl.Property decl.Value) |> ignore
-                sb.AppendLine("}") |> ignore
+                    appendLine sb (sprintf "  %s: %s;" decl.Property decl.Value)
+                appendLine sb ("}")
         sb.ToString().TrimEnd()
 
     /// Compile a list of CssRules into a minified CSS string (single line).
@@ -90,10 +97,10 @@ module Stylesheet =
             if List.isEmpty rule.Declarations then
                 warned.Add(sprintf "Skipped empty rule: '%s' (no declarations)" rule.Selector)
             else
-                sb.AppendLine(sprintf "%s {" rule.Selector) |> ignore
+                appendLine sb (sprintf "%s {" rule.Selector)
                 for decl in rule.Declarations do
-                    sb.AppendLine(sprintf "  %s: %s;" decl.Property decl.Value) |> ignore
-                sb.AppendLine("}") |> ignore
+                    appendLine sb (sprintf "  %s: %s;" decl.Property decl.Value)
+                appendLine sb ("}")
         { Css = sb.ToString().TrimEnd(); Warnings = warned |> List.ofSeq }
 
     // ── Value validation helper ───────────────────────────
@@ -563,39 +570,39 @@ module Stylesheet =
     /// Wrap a list of rules in a @media query.
     let media (query: string) (rules: CssRule list) : string =
         let sb = StringBuilder()
-        sb.AppendLine(sprintf "@media %s {" query) |> ignore
+        appendLine sb (sprintf "@media %s {" query)
         for rule in rules do
             if not (List.isEmpty rule.Declarations) then
-                sb.AppendLine(sprintf "  %s {" rule.Selector) |> ignore
+                appendLine sb (sprintf "  %s {" rule.Selector)
                 for decl in rule.Declarations do
-                    sb.AppendLine(sprintf "    %s: %s;" decl.Property decl.Value) |> ignore
-                sb.AppendLine("  }") |> ignore
-        sb.AppendLine("}") |> ignore
+                    appendLine sb (sprintf "    %s: %s;" decl.Property decl.Value)
+                appendLine sb ("  }")
+        appendLine sb ("}")
         sb.ToString().TrimEnd()
 
     /// Wrap a list of rules in a @keyframes block.
     let keyframes (name: string) (frames: (string * CssDecl list) list) : string =
         let sb = StringBuilder()
-        sb.AppendLine(sprintf "@keyframes %s {" name) |> ignore
+        appendLine sb (sprintf "@keyframes %s {" name)
         for (stop, decls) in frames do
-            sb.AppendLine(sprintf "  %s {" stop) |> ignore
+            appendLine sb (sprintf "  %s {" stop)
             for decl in decls do
-                sb.AppendLine(sprintf "    %s: %s;" decl.Property decl.Value) |> ignore
-            sb.AppendLine("  }") |> ignore
-        sb.AppendLine("}") |> ignore
+                appendLine sb (sprintf "    %s: %s;" decl.Property decl.Value)
+            appendLine sb ("  }")
+        appendLine sb ("}")
         sb.ToString().TrimEnd()
 
     /// Wrap a list of rules in a @supports block.
     let supports (condition: string) (rules: CssRule list) : string =
         let sb = StringBuilder()
-        sb.AppendLine(sprintf "@supports %s {" condition) |> ignore
+        appendLine sb (sprintf "@supports %s {" condition)
         for rule in rules do
             if not (List.isEmpty rule.Declarations) then
-                sb.AppendLine(sprintf "  %s {" rule.Selector) |> ignore
+                appendLine sb (sprintf "  %s {" rule.Selector)
                 for decl in rule.Declarations do
-                    sb.AppendLine(sprintf "    %s: %s;" decl.Property decl.Value) |> ignore
-                sb.AppendLine("  }") |> ignore
-        sb.AppendLine("}") |> ignore
+                    appendLine sb (sprintf "    %s: %s;" decl.Property decl.Value)
+                appendLine sb ("  }")
+        appendLine sb ("}")
         sb.ToString().TrimEnd()
 
     /// Generate a @font-face rule from descriptor declarations.
@@ -612,10 +619,10 @@ module Stylesheet =
         if List.isEmpty decls then ""
         else
             let sb = StringBuilder()
-            sb.AppendLine("@font-face {") |> ignore
+            appendLine sb ("@font-face {")
             for decl in decls do
-                sb.AppendLine(sprintf "  %s: %s;" decl.Property decl.Value) |> ignore
-            sb.AppendLine("}") |> ignore
+                appendLine sb (sprintf "  %s: %s;" decl.Property decl.Value)
+            appendLine sb ("}")
             sb.ToString().TrimEnd()
 
     /// Generate a @import at-rule for an external stylesheet.
@@ -659,14 +666,14 @@ module Stylesheet =
     ///   containerQueries "(min-width: 400px)" [ cls "item" [ width "100%" ] ]
     let containerQueries (query: string) (rules: CssRule list) : string =
         let sb = StringBuilder()
-        sb.AppendLine(sprintf "@container %s {" query) |> ignore
+        appendLine sb (sprintf "@container %s {" query)
         for rule in rules do
             if not (List.isEmpty rule.Declarations) then
-                sb.AppendLine(sprintf "  %s {" rule.Selector) |> ignore
+                appendLine sb (sprintf "  %s {" rule.Selector)
                 for decl in rule.Declarations do
-                    sb.AppendLine(sprintf "    %s: %s;" decl.Property decl.Value) |> ignore
-                sb.AppendLine("  }") |> ignore
-        sb.AppendLine("}") |> ignore
+                    appendLine sb (sprintf "    %s: %s;" decl.Property decl.Value)
+                appendLine sb ("  }")
+        appendLine sb ("}")
         sb.ToString().TrimEnd()
 
     /// Declare the supported colour schemes on `:root` via the standard

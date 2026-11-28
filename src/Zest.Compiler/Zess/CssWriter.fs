@@ -13,6 +13,14 @@ open System.Threading
 
 module CssWriter =
 
+    /// Append one line terminated by LF.
+    ///
+    /// Never use StringBuilder.AppendLine here: it emits CRLF on Windows and LF
+    /// elsewhere, so the same stylesheet would produce different bytes per host
+    /// and disagree with the HTML writer, which already writes "\n".
+    let private appendLine (sb: StringBuilder) (text: string) =
+        sb.Append(text).Append('\n') |> ignore
+
     // ── Auto-vendor-prefix map ──────────────────────────────
 
     /// Auto-prefixer for CSS vendor-specific properties.
@@ -389,7 +397,7 @@ module CssWriter =
             let rv = Evaluator.resolveValue d.Value vars
             let v = Evaluator.normalizePropertyValue d.Property rv
             for (p, v2) in AutoPrefixer.prefix d.Property v do
-                sb.AppendLine(sprintf "%s%s: %s%s;" indent p v2 imp) |> ignore
+                appendLine sb (sprintf "%s%s: %s%s;" indent p v2 imp)
 
         let rec emitNodes (nodes: ZessNode list) (parent: string) =
             for node in nodes do
@@ -407,7 +415,7 @@ module CssWriter =
                     eprintfn "[Zess DEBUG] %s" msg
 
                 | CssVarExport(name, value, _) ->
-                    sb.AppendLine(sprintf ":root { --%s: %s; }" name value) |> ignore
+                    appendLine sb (sprintf ":root { --%s: %s; }" name value)
 
                 | Each(varName, items, body, _) ->
                     for item in items do
@@ -445,9 +453,9 @@ module CssWriter =
                         | "xl"  -> "(min-width:1280px)"
                         | "2xl" -> "(min-width:1536px)"
                         | _     -> bp
-                    sb.AppendLine(sprintf "@media %s {" query) |> ignore
+                    appendLine sb (sprintf "@media %s {" query)
                     emitNodes body parent
-                    sb.AppendLine("}") |> ignore
+                    appendLine sb ("}")
 
                 | AtRule(name, prms, body, _) when name = "@media" || name.StartsWith("@media") ->
                     // Bare @media inside a rule → inherit parent selector
@@ -458,19 +466,19 @@ module CssWriter =
                             | RuleSet("", ds, [], _) -> (accD @ ds, accR)
                             | RuleSet _ -> (accD, accR @ [n])
                             | _ -> (accD, accR @ [n])) ([], [])
-                    sb.AppendLine(sprintf "%s {" fullRule) |> ignore
+                    appendLine sb (sprintf "%s {" fullRule)
                     if not (String.IsNullOrEmpty parent) && inlineDecls.Length > 0 then
-                        sb.AppendLine(sprintf "  %s {" parent) |> ignore
+                        appendLine sb (sprintf "  %s {" parent)
                         for d in inlineDecls do emitDeclLine "    " d
-                        sb.AppendLine("  }") |> ignore
+                        appendLine sb ("  }")
                     emitNodes nestedRules parent
-                    sb.AppendLine("}") |> ignore
+                    appendLine sb ("}")
 
                 | Import(path, _) ->
                     // Escape the path so a quote or backslash cannot break out of
                     // the CSS string and inject arbitrary declarations.
                     let safePath = path.Replace("\\", "\\\\").Replace("'", "\\'")
-                    sb.AppendLine(sprintf "@import '%s';" safePath) |> ignore
+                    appendLine sb (sprintf "@import '%s';" safePath)
 
                 | Use(path, _, _) ->
                     // @use is handled at preprocessor level; emit as comment
@@ -482,7 +490,7 @@ module CssWriter =
                         // escape, but inserting a backslash stops the sequence
                         // from closing the comment early.
                         let safeText = text.Replace("*/", "*\\/")
-                        sb.AppendLine(sprintf "/* %s */" safeText) |> ignore
+                        appendLine sb (sprintf "/* %s */" safeText)
 
                 | Include(name, args, content, _) ->
                     let expanded = expandMixin name args content mixins vars
@@ -491,9 +499,9 @@ module CssWriter =
                 | Extend(extSel, _) ->
                     let extDecls = collectExtendDecls extSel allNodes
                     if extDecls.Length > 0 then
-                        sb.AppendLine(sprintf "%s {" parent) |> ignore
+                        appendLine sb (sprintf "%s {" parent)
                         for d in extDecls do emitDeclLine "  " d
-                        sb.AppendLine("}") |> ignore
+                        appendLine sb ("}")
 
                 | Apply(classes, _) ->
                     // @apply is processed within its enclosing RuleSet (the
@@ -510,14 +518,14 @@ module CssWriter =
 
                 | AtRule(name, prms, body, _) ->
                     let fullRule = if prms.Length > 0 then sprintf "%s %s" name prms else name
-                    sb.AppendLine(sprintf "%s {" fullRule) |> ignore
+                    appendLine sb (sprintf "%s {" fullRule)
                     // @supports and similar grouping rules nested inside a
                     // selector keep the parent; keyframes/font faces do not.
                     let scoped =
                         name.StartsWith("@keyframes") || name = "@font-face" ||
                         name = "@page" || name.StartsWith("@layer")
                     emitNodes body (if scoped then "" else parent)
-                    sb.AppendLine("}") |> ignore
+                    appendLine sb ("}")
 
                 | RuleSet(selector, decls, children, _) ->
                     let fullSel = withParent parent selector
@@ -566,9 +574,9 @@ module CssWriter =
                     // Emit declarations with their selector
                     let emitDecls (sel: string) (ds: Declaration list) =
                         if ds.Length > 0 && not (String.IsNullOrEmpty sel) then
-                            sb.AppendLine(sprintf "%s {" sel) |> ignore
+                            appendLine sb (sprintf "%s {" sel)
                             for d in ds do emitDeclLine "  " d
-                            sb.AppendLine("}") |> ignore
+                            appendLine sb ("}")
 
                     if String.IsNullOrEmpty fullSel then
                         // Bare declarations — emit under parent selector if available
@@ -577,11 +585,11 @@ module CssWriter =
                         else
                             for d in allDecls do emitDeclLine "  " d
                     elif fullSel.StartsWith("@") then
-                        sb.AppendLine(sprintf "%s {" fullSel) |> ignore
+                        appendLine sb (sprintf "%s {" fullSel)
                         for d in allDecls do emitDeclLine "    " d
                         emitNodes nestedRules ""
                         emitNodes otherNodes ""
-                        sb.AppendLine("}") |> ignore
+                        appendLine sb ("}")
                     else
                         emitDecls fullSel allDecls
                         emitNodes nestedRules fullSel

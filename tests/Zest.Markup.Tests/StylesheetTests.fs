@@ -17,6 +17,15 @@ module StylesheetTests =
         Assert.Contains("padding: 4px;", css)
 
     [<Fact>]
+    let CompileStylesheet_EmitsLfOnly () =
+        // Generated CSS is compared byte for byte (deploy diffs, asset hashes),
+        // so the writer must not inherit the host's newline.
+        let rule = Stylesheet.Selectors.body [ Stylesheet.color "red" ]
+        let css = Stylesheet.compileStylesheet [ rule ]
+        Assert.Contains("body {\n  color: red;\n}", css)
+        Assert.DoesNotContain("\r", css)
+
+    [<Fact>]
     let CompileStylesheetMinified_ProducesSingleLine () =
         let rule = Stylesheet.Selectors.body [ Stylesheet.color "red" ]
         let css = Stylesheet.compileStylesheetMinified [ rule ]

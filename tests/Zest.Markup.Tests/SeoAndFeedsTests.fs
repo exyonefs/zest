@@ -38,6 +38,13 @@ module SeoAndFeedsTests =
         Assert.Contains("https://x/feed.xml", xml)
 
     [<Fact>]
+    let RssXml_EmitsLfOnly () =
+        let item: Feeds.FeedItem = { url = "/a"; title = "A"; date = "2026-08-02"; description = "d" }
+        let xml = Feeds.rssXml "/feed.xml" "en" "Site" "https://x/" "Desc" [| item |]
+        Assert.Contains("<channel>\n", xml)
+        Assert.DoesNotContain("\r", xml)
+
+    [<Fact>]
     let SitemapXml_ContainsUrlAndPriority () =
         let item: Feeds.SitemapItem = { url = "/a"; date = "2026-08-02"; priority = 0.8 }
         let items = [| item |]

@@ -54,7 +54,15 @@ module ZessLanguageTests =
     [<Fact>]
     let ProcessText_NestedSupports_KeepsParentSelector () =
         let css = cssOf ".card {\r\n  @supports (display: grid) {\r\n    display: grid;\r\n  }\r\n}"
-        Assert.Contains(".card {\r\n  display: grid;", css)
+        Assert.Contains(".card {\n  display: grid;", css)
+
+    [<Fact>]
+    let ProcessText_CrlfInput_EmitsLfOnly () =
+        // Output is compared byte for byte by deploy tooling, so the writer
+        // emits LF on every host even when the source arrives with CRLF.
+        let css = cssOf ".card {\r\n  color: red;\r\n}"
+        Assert.Contains(".card {\n  color: red;\n}", css)
+        Assert.DoesNotContain("\r", css)
 
     [<Fact>]
     let ProcessText_BuiltinAll_StaysWithin2020FieldBaseline () =
