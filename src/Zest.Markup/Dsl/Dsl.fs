@@ -200,7 +200,11 @@ module Dsl =
     /// Inline script. Uses the same jsSafe escape as every other script
     /// entry point so `</` cannot terminate the block early.
     let scriptInline code = elem "script" [] [raw (Zest.Compiler.Rendering.Escape.jsSafe code)]
-    let style css = elem "style" [] [raw css]
+    /// Inline stylesheet. A literal `</style` inside `css` would end the
+    /// element and turn the remainder into live markup, so it is neutralised
+    /// with the same helper `Zest.Compiler.Rendering.Elements.style` uses.
+    let style css =
+        elem "style" [] [raw (Zest.Compiler.Rendering.Escape.escapeRawTagClose "style" css)]
     // `styleZess` lives in `InlineStyle` alone — it returns "" for blank input
     // instead of emitting an empty `<style>` tag.
 

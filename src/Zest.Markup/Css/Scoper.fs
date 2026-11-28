@@ -119,6 +119,9 @@ module Scoper =
         let scopeId = generateScope ()
         let attr = sprintf "data-z-%s" scopeId
         let scoped = applyScope attr css
+        // `scoped` is caller-provided CSS: a literal `</style` in it must not
+        // be able to close the block, so the closing sequence is neutralised.
+        let safeCss = Zest.Compiler.Rendering.Escape.escapeRawTagClose "style" scoped
         let styleTag =
-            sprintf "<style data-scope=\"%s\">\n%s\n</style>" attr scoped
+            sprintf "<style data-scope=\"%s\">\n%s\n</style>" attr safeCss
         styleTag, attr

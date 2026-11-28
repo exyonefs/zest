@@ -29,6 +29,13 @@ open System.IO
 module InlineStyle =
     open Dsl
 
+    /// Wrap CSS in a `<style>` block. A literal `</style` anywhere in the
+    /// generated CSS would end the element early, so it is rewritten to
+    /// `<\/style` (still valid CSS) — the same rule
+    /// `Zest.Compiler.Rendering.Elements.style` follows.
+    let private styleTagOf (css: string) =
+        elem "style" [] [raw (Zest.Compiler.Rendering.Escape.escapeRawTagClose "style" css)]
+
     // ── Zess integration ──────────────────────────────────────
 
     /// Inline a compiled Zess stylesheet string (the output of
@@ -40,7 +47,7 @@ module InlineStyle =
     ///   styleZess myCss
     let styleZess (compiledCss: string) : string =
         if String.IsNullOrWhiteSpace compiledCss then ""
-        else elem "style" [] [raw ("\n" + compiledCss + "\n")]
+        else styleTagOf ("\n" + compiledCss + "\n")
 
     /// Compile a list of `CssRule` values directly into a `<style>` tag.
     /// Uses `compileStylesheet` under the hood (pretty-printed).
@@ -53,7 +60,7 @@ module InlineStyle =
         if List.isEmpty cssRules then ""
         else
             let compiled = compileStylesheet cssRules
-            elem "style" [] [raw ("\n" + compiled + "\n")]
+            styleTagOf ("\n" + compiled + "\n")
 
     /// Compile a list of `CssRule` values into a minified `<style>` tag.
     /// Uses `compileStylesheetMinified` — single line, no whitespace.
@@ -64,7 +71,7 @@ module InlineStyle =
         if List.isEmpty cssRules then ""
         else
             let compiled = compileStylesheetMinified cssRules
-            elem "style" [] [raw compiled]
+            styleTagOf compiled
 
     // ── Native CSS integration ────────────────────────────────
 
@@ -82,7 +89,7 @@ module InlineStyle =
         if String.IsNullOrWhiteSpace css then ""
         else
             let validated = Validator.validateCss css
-            elem "style" [] [raw ("\n" + validated + "\n")]
+            styleTagOf ("\n" + validated + "\n")
 
     // ── Scoped CSS ────────────────────────────────────────────
 
@@ -151,7 +158,7 @@ module InlineStyle =
                 // treat as plain CSS (external .zess files are pre-compiled at build time).
                 // For inline usage the file content is already CSS (Zess compilation
                 // happens during the asset pipeline).
-                elem "style" [] [raw ("\n" + content + "\n")]
+                styleTagOf ("\n" + content + "\n")
         with ex ->
             sprintf "<!-- Zest: failed to read stylesheet '%s': %s -->" ZessPath ex.Message
 
