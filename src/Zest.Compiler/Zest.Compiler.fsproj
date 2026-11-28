@@ -76,10 +76,6 @@
          (raw / md / markdown / js / javascript); PageBuilder delegates to it. -->
     <Compile Include="Rendering/Authoring.fs" />
     <Compile Include="Rendering/PageBuilder.fs" />
-    <Compile Include="Rendering/Partials.fs" />
-    <Compile Include="Rendering/Shortcodes.fs" />
-    <Compile Include="Rendering/PagedResult.fs" />
-    <Compile Include="Rendering/PageData.fs" />
     <Compile Include="Rendering/Pjax.fs" />
 
     <!-- Execution: FSI evaluation, page index and Zeta filters -->

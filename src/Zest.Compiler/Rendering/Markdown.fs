@@ -18,8 +18,8 @@ open Markdig
 // smuggle an executable URL into the output.
 //
 // `toHtml` is the single entry point every caller already uses (the `md` /
-// `mdDedent` DSL helpers, PageBuilder, Authoring, shortcodes, the page
-// pipeline), so upgrading the parser upgrades all of them at once.
+// `mdDedent` DSL helpers, PageBuilder, Authoring, the page pipeline), so
+// upgrading the parser upgrades all of them at once.
 // ============================================================
 
 module Markdown =
