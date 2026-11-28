@@ -58,6 +58,15 @@ module PagePipeline =
         FileTypes.isZestPage path
         || (processableExts |> List.exists ((=) (Path.GetExtension(path).ToLowerInvariant())))
 
+    /// Degree of parallelism for every phase in this file.
+    ///
+    /// `[build] parallel = false` pins each phase to one worker instead of the
+    /// scheduler's default. The setting has to reach `Parallel.ForEach` itself;
+    /// wrapping the loop in `if config.EnableParallelBuild then … else …` would
+    /// duplicate every phase body.
+    let private parallelOptions (config: SiteConfig) =
+        ParallelOptions(MaxDegreeOfParallelism = (if config.EnableParallelBuild then -1 else 1))
+
     /// File text, read once per build.
     ///
     /// Every phase needs a file's text: metadata extraction, the incremental
@@ -101,7 +110,7 @@ module PagePipeline =
             // (it can corrupt internal state even for read-only access).
             let gdSnapshot = globalData |> Seq.map (fun kv -> kv.Key, kv.Value) |> Seq.toArray
             let mutable count = 0
-            Parallel.ForEach(htmlFiles, fun htmlFile ->
+            Parallel.ForEach(htmlFiles, parallelOptions config, fun htmlFile ->
                 try
                     let relPath = SitePaths.normalizeOutputRel (Path.GetRelativePath(contentDir, htmlFile))
                     // Resolved under outputDir and rejected if it escapes.
@@ -205,9 +214,15 @@ module PagePipeline =
         // PaginationGenerator owns their URL entirely.
         progress.Phase <- BuildPhase.Discovering
         let paginateFiles = ConcurrentDictionary<string, bool>(StringComparer.Ordinal)
+        // `Array.Parallel.map` and `Array.map` share a signature, so the phase
+        // body stays single-sourced while `[build] parallel = false` can pin it
+        // to one worker.
+        let mapFiles =
+            if config.EnableParallelBuild then Array.Parallel.map
+            else Array.map
         let metaPages =
             allFiles
-            |> Array.Parallel.map (fun f ->
+            |> mapFiles (fun f ->
                 try
                     let text = files.Text f
                     f, PageEvaluator.extractMetaWithText f config text
@@ -251,7 +266,7 @@ module PagePipeline =
                     false)
 
         if mdToEval.Length > 0 then
-            Parallel.ForEach(mdToEval, fun f ->
+            Parallel.ForEach(mdToEval, parallelOptions config, fun f ->
                 try
                     let result = PageEvaluator.evaluateWithText f config safeData (files.Text f)
                     recordResult errors pages result
@@ -283,7 +298,7 @@ module PagePipeline =
                     // Nothing to batch, but non-page scripts (or a build with
                     // incremental rebuilds disabled) still need evaluating.
                     if not config.EnableIncrementalBuild then
-                        Parallel.ForEach(fsxFiles, fun f ->
+                        Parallel.ForEach(fsxFiles, parallelOptions config, fun f ->
                             try
                                 let result = PageEvaluator.evaluateWithText f config safeData (files.Text f)
                                 recordResult errors pages result
@@ -317,7 +332,7 @@ module PagePipeline =
                 errors.Add(sprintf "Failed '%s': %s" f ex.Message)
                 progress.IncErrors()
 
-        Parallel.ForEach(fsxFiles, fun f -> processFsxFile f) |> ignore
+        Parallel.ForEach(fsxFiles, parallelOptions config, fun f -> processFsxFile f) |> ignore
 
         // ── Write ──
         progress.Phase <- BuildPhase.Writing
@@ -346,7 +361,7 @@ module PagePipeline =
         // minification are post-build work performed by _finalize.fsx, which
         // sees the finished output tree instead of a per-page temp result.
         let mutable written = 0
-        Parallel.ForEach(rebuildPages, fun page ->
+        Parallel.ForEach(rebuildPages, parallelOptions config, fun page ->
             try
                 let outPath = SitePaths.assertWithinOutput outputDir page.OutputPath
                 let dir = Path.GetDirectoryName outPath
