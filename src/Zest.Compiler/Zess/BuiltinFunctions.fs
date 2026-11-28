@@ -10,7 +10,10 @@ open System.Text.RegularExpressions
 
 module BuiltinFunctions =
 
-    let private fnMapPat = Regex(@"(\w+)\(\s*([^)]*)\s*\)", RegexOptions.Compiled)
+    // Hyphenated names are part of the public function set (to-upper,
+    // str-length, list-nth, env-color). A `\w+` only capture silently skipped
+    // every one of them, leaving the call unexpanded in compiled CSS.
+    let private fnMapPat = Regex(@"([\w-]+)\(\s*([^)]*)\s*\)", RegexOptions.Compiled)
 
     let private unitPat = Regex(@"^(-?[\d.]+)(\w+|%)?$", RegexOptions.Compiled)
 
