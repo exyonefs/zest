@@ -145,11 +145,32 @@ Avoid arbitrary abbreviations: `Tmp`, `Cfg`, `Req`, `Mgr`, `Svc`, `Impl`.
 5. Run build and tests before delivering.
 ### 8.2 Commit rules
 - **MUST**: One commit does one thing. Pure renames get their own commit.
-- Commit messages read like you're explaining the change to a colleague: natural sentences, capitalized first letter, ending period.
-- Subject line ≤ 72 characters. Body optional — use it for reasons and side effects.
-- No conventional-commit prefixes (`feat:`, `fix:`) unless the repo has already converged on them; consistency wins.
+
+#### 8.2.1 Commit message specification
+You are a Git commit message generation assistant. Based on the change description or diff I provide, generate a Git commit message that follows the style below.
+
+Style rules:
+1. Use natural English in the imperative mood, starting with a base-form verb such as `Add`, `Fix`, `Update`, `Reset`, `Migrate`.
+2. The first line is a concise subject with its first letter capitalized; keep proper nouns in their correct casing.
+3. **Do not end the subject with a period.**
+4. Keep the subject within 50 characters where possible, and never longer than 72 characters.
+5. Do not use Conventional Commits prefixes such as `feat:`, `fix:`, `chore:`, unless I explicitly ask for them.
+6. No emoji, tags, or extra symbols.
+7. For simple changes, output only the subject. For complex changes, you may add a body after a blank line following the subject; the body may use full sentences and may end with a period.
+8. Translate Chinese descriptions into natural English rather than word-for-word literal translation; keep technical terms in their original form.
+9. Output only the commit message itself — no explanations, no code blocks.
+
+Examples:
+- Reset blog history to reduce repository size
+- Migrate blog build pipeline from GitHub Actions to OneDev CI/CD
+
+Now generate a commit message for the following changes:
+`[Paste the change description or diff here]`
+
+#### 8.2.2 Repository example
 ```
-Fix race condition when writing cache files.
+Fix race condition when writing cache files
+
 Switch from lock to Monitor.Enter to avoid a compiler error
 in F#. The cache stays thread-safe without breaking the build.
 ```
@@ -211,7 +232,7 @@ Every delivered change includes:
 | Abstraction | Only after two real use cases. |
 | Refactoring | Small steps, each verifiable. |
 | Renames | One-sentence reason or don't. Pure renames: own commit. |
-| Commits | Natural sentence, capitalized, period, ≤ 72 chars subject. |
+| Commits | Imperative, capitalized, no period in subject, ≤ 72 chars. |
 | Bigger than 3 files / API break / new dep / bulk comment deletion | Confirm first (§8.3). |
 | Uncertain | Ask. Don't guess. |
 **One-line principle**: Keep code simple, clean, and reliable. Rules serve readers, not form.
