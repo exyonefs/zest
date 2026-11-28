@@ -19,6 +19,10 @@ Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Zest.Markup.Tests", "tests\
 EndProject
 Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Zest.Cli.Tests", "tests\Zest.Cli.Tests\Zest.Cli.Tests.fsproj", "{3C3A1E5E-4B4D-4E80-9CAD-7D2E3B8F9003}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests_external", "tests_external", "{88B5D59D-32EE-65D2-D96E-7EF5D70BAC72}"
+EndProject
+Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Zest.Cli.IntegrationTests", "tests_external\Zest.Cli.IntegrationTests\Zest.Cli.IntegrationTests.fsproj", "{604EE74D-BA8E-44D0-8053-0A4A1D637176}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -49,6 +53,10 @@ Global
 		{3C3A1E5E-4B4D-4E80-9CAD-7D2E3B8F9003}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3C3A1E5E-4B4D-4E80-9CAD-7D2E3B8F9003}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3C3A1E5E-4B4D-4E80-9CAD-7D2E3B8F9003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{604EE74D-BA8E-44D0-8053-0A4A1D637176}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{604EE74D-BA8E-44D0-8053-0A4A1D637176}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{604EE74D-BA8E-44D0-8053-0A4A1D637176}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{604EE74D-BA8E-44D0-8053-0A4A1D637176}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -60,5 +68,6 @@ Global
 		{1A1E9C3C-2F2B-4C6E-9A8B-5B0C1F6D7E01} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{2B2F0D4D-3A3C-4D7F-8B9C-6C1D2A7E8F02} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{3C3A1E5E-4B4D-4E80-9CAD-7D2E3B8F9003} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{604EE74D-BA8E-44D0-8053-0A4A1D637176} = {88B5D59D-32EE-65D2-D96E-7EF5D70BAC72}
 	EndGlobalSection
 EndGlobal
