@@ -31,6 +31,10 @@ usage = "clean [path]"
 desc  = "Remove build output"
 
 [[command]]
+usage = "zess <input.zess> [-o output.css] [--map]"
+desc  = "Compile a single Zess stylesheet to CSS"
+
+[[command]]
 usage = "help"
 desc  = "Show this help message"
 
