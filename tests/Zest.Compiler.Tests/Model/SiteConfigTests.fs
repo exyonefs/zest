@@ -12,7 +12,6 @@ module SiteConfigTests =
     let Create_ProvidesUsableDefaults () =
         let config = SiteConfigDefaults.create ()
         Assert.Equal("_site", config.OutputDir)
-        Assert.Equal("/:slug/", config.PermalinkFormat)
         Assert.True(config.EnableIncrementalBuild)
         Assert.True(config.FinalizeOnError)
         Assert.Equal(10, config.PaginationPerPage)
@@ -73,11 +72,10 @@ module SiteConfigTests =
         Assert.Contains(SiteConfigValidation.validate config, fun m -> m.Contains("per_page"))
 
     [<Fact>]
-    let Validate_EmptyOutputAndPermalink_AreReported () =
-        let config = { SiteConfigDefaults.create () with OutputDir = ""; PermalinkFormat = "  " }
+    let Validate_EmptyOutput_IsReported () =
+        let config = { SiteConfigDefaults.create () with OutputDir = "" }
         let errors = SiteConfigValidation.validate config
         Assert.Contains(errors, fun m -> m.Contains("output"))
-        Assert.Contains(errors, fun m -> m.Contains("permalink_format"))
 
     [<Fact>]
     let Validate_EmptyTaxonomyAndDefaultPath_AreReported () =

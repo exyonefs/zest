@@ -82,13 +82,12 @@ type SiteConfig = {
     ContentDir: string
     OutputDir: string
     DefaultLayout: string
-    PermalinkFormat: string
     DevServerPort: int
     LiveReloadPort: int
     // Output shaping (HTML/CSS/JS pretty-printing and minification) is not a
     // configuration concern: it is post-build work the author performs in
-    // _finalize.fsx with formatHtml / minifyHtml / rewriteFiles.
-    EnableCacheBusting: bool
+    // _finalize.fsx with formatHtml / minifyHtml / rewriteFiles. The same
+    // applies to asset fingerprinting, so there is no `cache_busting` key.
     SiteVersion: string
     // Performance
     EnableParallelBuild: bool
@@ -152,10 +151,8 @@ module SiteConfigDefaults =
           ContentDir = ""
           OutputDir = "_site"
           DefaultLayout = "default"
-          PermalinkFormat = "/:slug/"
           DevServerPort = 8080
           LiveReloadPort = 35729
-          EnableCacheBusting = false
           SiteVersion = "1.0"
           EnableParallelBuild = true
           EnableIncrementalBuild = true
@@ -203,8 +200,6 @@ module SiteConfigValidation =
               yield sprintf "Config key [site] live_reload_port must be between 1 and 65535 (got %d)" config.LiveReloadPort
           if config.PaginationPerPage < 1 then
               yield sprintf "Config key [pagination] per_page must be at least 1 (got %d)" config.PaginationPerPage
-          if String.IsNullOrWhiteSpace config.PermalinkFormat then
-              yield "Config key [site] permalink_format must not be empty"
           if String.IsNullOrWhiteSpace config.OutputDir then
               yield "Config key [build] output must not be empty"
           // A taxonomy with an empty name would generate URLs under a blank
