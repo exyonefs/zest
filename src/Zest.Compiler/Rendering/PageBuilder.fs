@@ -242,12 +242,16 @@ type PageBuilder () =
             | _ -> items |> List.collect (fun n -> [sep; n]) |> List.tail
         { s with ContentNodes = s.ContentNodes @ spaced }
 
-    // ── raw_html: inject raw HTML string ──────────────────────────
+    // ── raw / raw_html: inject raw HTML string ────────────────────
     /// Inject raw (unescaped) HTML string as content.
-    /// Usage: `raw_html "<script>console.log('hi')</script>"`
+    /// Usage: `raw "<p>already rendered</p>"`
+    [<CustomOperation "raw">]
+    member _.Raw(s: ContentPage, html: string) =
+        { s with ContentNodes = s.ContentNodes @ [Authoring.raw html] }
+
+    /// Alias for `raw`, retained for existing templates.
     [<CustomOperation "raw_html">]
-    member _.RawHtml(s: ContentPage, html: string) =
-        { s with ContentNodes = s.ContentNodes @ [Raw html] }
+    member this.RawHtml(s: ContentPage, html: string) = this.Raw(s, html)
 
     // ── css: inject a <style> block ───────────────────────────────
     /// Inject a CSS style block.
@@ -256,33 +260,32 @@ type PageBuilder () =
     member _.Css(s: ContentPage, cssText: string) =
         { s with ContentNodes = s.ContentNodes @ [Element("style", [], [Raw cssText])] }
 
-    // ── js: inject a <script> block ───────────────────────────────
-    /// Inject a JavaScript block.
+    // ── js / javascript: inject a <script> block ──────────────────
+    /// Inject a JavaScript block, dedented and escaped by the shared helper.
     /// Usage: `js "console.log('loaded')"`
     [<CustomOperation "js">]
-    member _.Js(s: ContentPage, jsText: string) =
-        { s with ContentNodes = s.ContentNodes @ [Element("script", [], [Raw jsText])] }
+    member _.Js(s: ContentPage, code: string) =
+        { s with ContentNodes = s.ContentNodes @ [Authoring.js code] }
 
-    // ── javascript: alias for js (full name) ──────────────────────
     /// Alias for `js` — full name `javascript` for explicitness.
-    /// Usage: `javascript "console.log('loaded')"`
     [<CustomOperation "javascript">]
-    member _.JavaScript(s: ContentPage, jsText: string) =
-        { s with ContentNodes = s.ContentNodes @ [Element("script", [], [Raw jsText])] }
+    member this.JavaScript(s: ContentPage, code: string) = this.Js(s, code)
 
-    // ── md: inject Markdown rendered to HTML ──────────────────────
-    /// Inject Markdown content, rendered to HTML.
+    /// Like `js`, but emits `<script type="module">`.
+    [<CustomOperation "jsModule">]
+    member _.JsModule(s: ContentPage, code: string) =
+        { s with ContentNodes = s.ContentNodes @ [Authoring.jsModule code] }
+
+    // ── md / markdown: inject Markdown rendered to HTML ───────────
+    /// Inject Markdown content, dedented and rendered by the shared helper.
     /// Usage: `md """# Hello\n\nWorld"""`
     [<CustomOperation "md">]
     member _.Md(s: ContentPage, mdText: string) =
-        { s with ContentNodes = s.ContentNodes @ [Raw(Markdown.toHtml mdText)] }
+        { s with ContentNodes = s.ContentNodes @ [Authoring.md mdText] }
 
-    // ── markdown: alias for md (full name) ────────────────────────
     /// Alias for `md` — full name `markdown` for explicitness.
-    /// Usage: `markdown """# Hello\n\nWorld"""`
     [<CustomOperation "markdown">]
-    member _.Markdown(s: ContentPage, mdText: string) =
-        { s with ContentNodes = s.ContentNodes @ [Raw(Markdown.toHtml mdText)] }
+    member this.Markdown(s: ContentPage, mdText: string) = this.Md(s, mdText)
 
 /// Partial view builder — render a reusable template fragment.
 /// Usage: `partial "card" { divC "card" [...] }`

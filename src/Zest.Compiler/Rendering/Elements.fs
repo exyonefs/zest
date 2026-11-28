@@ -175,9 +175,10 @@ module Elements =
     let link   rel href      = Element("link",   ["rel", rel; "href", href], [])
     let stylesheet href      = link "stylesheet" href
     let script src           = Element("script", ["src", src], [])
-    /// Inline script. `</script` inside the code is neutralised so a string
-    /// literal such as `"<\/script>"` cannot end the element early.
-    let scriptInline code    = Element("script", [], [Raw (Escape.escapeRawTagClose "script" code)])
+    /// Inline script. The body shares the single `jsSafe` escape used by
+    /// every `js` / `javascript` entry point, so `</`, U+2028 and U+2029
+    /// cannot terminate the block early.
+    let scriptInline code    = Element("script", [], [Raw (Escape.jsSafe code)])
     /// Inline stylesheet. `</style` is neutralised for the same reason.
     let style  css           = Element("style",  [], [Raw (Escape.escapeRawTagClose "style" css)])
 

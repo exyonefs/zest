@@ -197,7 +197,9 @@ module Dsl =
     // `script` is not a void element: a self-closing slash leaves the parser in
     // script-data state and swallows the rest of the document.
     let script src = elem "script" [attr "src" src] []
-    let scriptInline code = elem "script" [] [raw code]
+    /// Inline script. Uses the same jsSafe escape as every other script
+    /// entry point so `</` cannot terminate the block early.
+    let scriptInline code = elem "script" [] [raw (Zest.Compiler.Rendering.Escape.jsSafe code)]
     let style css = elem "style" [] [raw css]
     // `styleZess` lives in `InlineStyle` alone — it returns "" for blank input
     // instead of emitting an empty `<style>` tag.
@@ -410,12 +412,9 @@ module Dsl =
     /// URL-encode a value for use in href / query strings.
     let urlSafe (s: string) = Uri.EscapeDataString(s)
 
-    /// Escape text for safe insertion into a <script> JSON context.
-    /// Escapes </, <, U+2028, U+2029 which break inline scripts.
-    let jsSafe (s: string) =
-        s.Replace("</", "<\\/")
-         .Replace("\u2028", "\\u2028")
-         .Replace("\u2029", "\\u2029")
+    /// Escape inline script content. Alias of the single compiler-side
+    /// implementation, shared by every `js` / `javascript` entry point.
+    let jsSafe (s: string) = Zest.Compiler.Rendering.Escape.jsSafe s
 
     // ---- Attribute sugar ───────────────────────────────────────
     // Concise builders for the most common attributes, so authors can write

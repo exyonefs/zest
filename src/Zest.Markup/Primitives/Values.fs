@@ -166,83 +166,43 @@ module Values =
     let configGet (key: string) (defaultValue: string) (cfg: Map<string, string>) =
         match cfg.TryFind key with Some v -> v | None -> defaultValue
 
-    // ── Triple-quote inline content blocks ──────────────────────
-    // Mirrors the `md """..."""` ergonomics: raw triple-quoted strings
-    // dropped straight into the DSL tree as plain `string` values, so they
-    // compose with `render [ ... ]` like any other node. `dedent` strips the
-    // common leading whitespace so authors may keep F# source indentation
-    // without breaking the embedded language's own indentation-sensitive
-    // syntax (Markdown ATX headings, JS blocks).
+    // ── Inline content: raw / md / markdown / js / javascript ───
+    // The string DSL returns plain strings that drop into `render [ ... ]`.
+    // Every helper delegates to Zest.Compiler.Rendering.Authoring, the single
+    // implementation also used by the HtmlNode helpers and the `page { }` CE,
+    // so dedent, Markdown rendering and script escaping cannot drift apart.
 
-    /// Strip the common leading whitespace from every non-blank line of a
-    /// triple-quoted string. Blank lines are preserved (and trimmed) but do
-    /// not count toward the minimum indent. Returns the input unchanged when
-    /// there is nothing to strip.
+    let private renderInline (node: Zest.Compiler.Model.HtmlNode) : string =
+        Zest.Compiler.Rendering.HtmlWriter.renderNode node
+
+    /// Strip common leading whitespace from a triple-quoted string. Alias of
+    /// the shared helper, so string and node DSLs apply the same rule.
     let dedent (text: string) : string =
-        if String.IsNullOrEmpty text then ""
-        else
-            let lines = text.Split([| "\r\n"; "\n"; "\r" |], StringSplitOptions.None)
-            let leadingWs (line: string) =
-                if String.IsNullOrWhiteSpace line then Int32.MaxValue
-                else line.Length - line.TrimStart().Length
-            let nonBlank = lines |> Array.filter (fun l -> not (String.IsNullOrWhiteSpace l))
-            if nonBlank.Length = 0 then text.Trim() else
-            let minIndent = nonBlank |> Array.map leadingWs |> Array.fold min Int32.MaxValue
-            if minIndent = Int32.MaxValue || minIndent = 0 then text
-            else
-                lines
-                |> Array.map (fun line ->
-                    if String.IsNullOrWhiteSpace line then line.Trim()
-                    elif line.Length >= minIndent then line.[minIndent..]
-                    else line.TrimStart())
-                |> String.concat "\n"
+        Zest.Compiler.Rendering.Authoring.dedent text
 
-    // ── Inline Markdown ────────────────────────────────────────
-
-    /// Render an inline Markdown string to an HTML string, so Markdown content
-    /// can be mixed directly into the (string-based) F# DSL tree. Returns a
-    /// plain `string`, identical in kind to everything else the DSL emits, so it
-    /// drops straight into a `render [ ... ]` block. Delegates to
-    /// `Zest.Compiler.Rendering.Markdown.toHtml`. Content is passed through
-    /// verbatim — for indented triple-quoted bodies use `mdDedent`.
+    /// Render an inline Markdown string to an HTML string, dedented first so
+    /// indented triple-quoted bodies keep working.
     let md (markdownText: string) : string =
-        Zest.Compiler.Rendering.Markdown.toHtml markdownText
+        renderInline (Zest.Compiler.Rendering.Authoring.md markdownText)
 
     /// Alias for `md` — full name `markdown` for explicitness/readability.
-    /// `markdown """# Hello"""` is identical to `md """# Hello"""`.
     let markdown (markdownText: string) : string = md markdownText
 
-    /// Like `md`, but first strips common leading indentation via `dedent`.
-    /// Use this when the triple-quoted Markdown body is indented to match the
-    /// surrounding F# source (the recommended style), so ATX headings (`##`)
-    /// and fenced code blocks are recognised.
-    let mdDedent (markdownText: string) : string =
-        dedent markdownText |> Zest.Compiler.Rendering.Markdown.toHtml
+    /// Alias for `md` — dedent is now built in, so both names behave the same.
+    let mdDedent (markdownText: string) : string = md markdownText
 
-    // ── Inline JavaScript (L2) ──────────────────────────────────
-    // Embed page-level one-off scripts via `js """..."""`, mirroring `md`.
-    // The raw JS source is wrapped in `<script>…</script>` and emitted as-is:
-    // F# does not validate JS syntax at build time (just as `md` does not
-    // validate Markdown). For site-wide behaviour prefer external
-    // `assets/js/*.js` referenced via `script src` (L1).
-
-    /// Embed an inline JavaScript block. Common leading indentation is
-    /// stripped via `dedent`, so the triple-quoted body may follow F# source
-    /// formatting. The body is run through `jsSafe` to neutralise `</`,
-    /// U+2028, and U+2029 — which would prematurely terminate the `<script>`
-    /// block in the browser's HTML parser. Use `jsonBlock` for type-safe data
-    /// injection (it applies jsSafe internally).
+    /// Embed an inline JavaScript block as `<script>…</script>`, dedented and
+    /// passed through the shared `jsSafe` escape. Use `jsonBlock` for typed
+    /// data injection.
     let js (code: string) : string =
-        sprintf "<script>%s</script>" (dedent code |> jsSafe)
+        renderInline (Zest.Compiler.Rendering.Authoring.js code)
 
     /// Alias for `js` — full name `javascript` for explicitness/readability.
-    /// `javascript """console.log('hi')"""` is identical to `js """..."""`.
     let javascript (code: string) : string = js code
 
-    /// Like `js`, but emits `<script type="module">` for ES module scripts
-    /// (`import`/`export`, top-level `await`). Same dedent + jsSafe rules.
+    /// Like `js`, but emits `<script type="module">` for ES module scripts.
     let jsModule (code: string) : string =
-        sprintf "<script type=\"module\">%s</script>" (dedent code |> jsSafe)
+        renderInline (Zest.Compiler.Rendering.Authoring.jsModule code)
 
     // ── Data injection (L3) ─────────────────────────────────────
     // F# computes typed data; the client consumes it as JSON. Avoids the

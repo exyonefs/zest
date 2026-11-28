@@ -72,9 +72,11 @@
     <Compile Include="Rendering/HtmlWriter.fs" />
     <Compile Include="Rendering/Formatting.fs" />
     <Compile Include="Rendering/Markdown.fs" />
+    <!-- Authoring holds the single implementation of the inline content DSL
+         (raw / md / markdown / js / javascript); PageBuilder delegates to it. -->
+    <Compile Include="Rendering/Authoring.fs" />
     <Compile Include="Rendering/PageBuilder.fs" />
     <Compile Include="Rendering/Partials.fs" />
-    <Compile Include="Rendering/Authoring.fs" />
     <Compile Include="Rendering/Shortcodes.fs" />
     <Compile Include="Rendering/PagedResult.fs" />
     <Compile Include="Rendering/PageData.fs" />

@@ -85,3 +85,15 @@ module Escape =
                 rawCloseCache.GetOrAdd(tag, fun t ->
                     Regex("</(?=" + Regex.Escape t + ")", RegexOptions.IgnoreCase))
             re.Replace(text, "<\\/")
+
+    /// The one implementation of inline-script escaping, shared by every
+    /// `js` / `javascript` entry point (string DSL, HtmlNode helper, CE)
+    /// and by JSON injection. `</` closes a <script> block in the HTML
+    /// parser; U+2028 / U+2029 are JS line terminators that break string
+    /// literals. All three are rewritten to inert escapes.
+    let jsSafe (text: string) : string =
+        if String.IsNullOrEmpty text then text
+        else
+            text.Replace("</", "<\\/")
+                .Replace("\u2028", "\\u2028")
+                .Replace("\u2029", "\\u2029")
