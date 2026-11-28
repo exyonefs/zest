@@ -20,9 +20,18 @@ let sections =
         let list =
             items
             |> Array.map (fun p ->
-                liClass "post-list__item"
+                // Same shape as the home listing: a linked title and, when the
+                // front matter has one, the description that tells the reader
+                // what the post is about without opening it.
+                let children =
                     [ timeClass "post-list__date" p.date [ text p.date ]
-                      h3Class "post-list__title" [ aHref p.url p.title ] ])
+                      h3Class "post-list__title" [ aHref p.url p.title ] ]
+                    @ (if p.description = "" then
+                           []
+                       else
+                           [ pClass "post-list__excerpt" [ text p.description ] ])
+
+                liClass "post-list__item" [ fragmentLines children ])
             |> String.concat "\n"
         sectionClass "archive__year"
             [ h2 [ text year ]
