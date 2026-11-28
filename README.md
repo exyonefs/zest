@@ -238,7 +238,7 @@ rewritten to `.zeta` first. A plain
 </html>
 ```
 
-Supported Zeta constructs include `{{ include }}`, `{{ content }}`, `{% if %}` / `{% for %}`, `{% assign %}`, filters (`| t`, `| date`, `| readingTime`), and i18n strings from `_locales/*.toml`.
+Supported Zeta constructs include `{{ include }}`, `{{ content }}`, `{% if %}` / `{% for %}`, `{% assign %}`, filters (`| t`, `| date`, `| readingTime`), and i18n strings from `_locales/*.toml`. Use `{% markdown %}...{% endmarkdown %}` to render a block of Markdown to HTML with the same Markdig engine as `.md` pages; template variables and tags inside the block are expanded first.
 
 ### Zeta templates
 

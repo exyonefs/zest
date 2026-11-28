@@ -93,6 +93,12 @@ module EngineHost =
     /// <returns>The process-wide engine instance. Callers must not dispose it.</returns>
     let instance : Engine = sharedEngine.Value
 
+    /// Wire the renderer used by `{% markdown %}` blocks. Called once from
+    /// build setup, which compiles after the Markdown module is available.
+    /// Setting before first use gives the shared engine the same Markdig
+    /// pipeline (and URL sanitisation) as the rest of Zest.
+    let setMarkdownRenderer (fn: string -> string) = instance.SetMarkdownRenderer fn
+
     /// Render template source against a flat or nested context bag.
     let render (templateText: string) (variables: IDictionary<string, obj>) =
         instance.Render templateText variables

@@ -27,12 +27,19 @@ type Engine() =
         try Ok(File.ReadAllText(path))
         with :? FileNotFoundException -> Error(sprintf "Template not found: %s" path)
            | ex -> Error(ex.Message)
+    let mutable markdownFn: string -> string = id
 
     /// <summary>
     /// Replace the loader used to satisfy {% include %} / {% extends %}.
     /// </summary>
     /// <param name="fn">Maps a resolved absolute path to file contents.</param>
     member _.SetLoadFile(fn: string -> Result<string, string>) = loadFileFn <- fn
+
+    /// <summary>
+    /// Set the Markdown renderer used by `{% markdown %}` blocks.
+    /// Written once during build setup, before any render.
+    /// </summary>
+    member _.SetMarkdownRenderer(fn: string -> string) = markdownFn <- fn
 
     /// <summary>
     /// Renders a template string with the supplied variables.
@@ -61,6 +68,7 @@ type Engine() =
                 CallerBody = None
                 MacroDepth = 0
                 LoopNesting = 0
+                RenderMarkdown = markdownFn
                 LastLine = lastLine
                 ControlFlow = ref ""
             }

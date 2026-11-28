@@ -90,4 +90,4 @@ module internal BlockCollector =
         List.rev result
 
     // ── Block tags that require a closing end-tag ──────────
-    let blockTags = set ["if"; "for"; "block"; "macro"; "filter"; "call"; "with"]
+    let blockTags = set ["if"; "for"; "block"; "macro"; "filter"; "call"; "with"; "markdown"]

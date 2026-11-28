@@ -32,6 +32,7 @@ module internal Renderer =
         CallerBody: TokenRange option                  // captured {% call %} body (for caller())
         LoopNesting: int                               // current for-loop nesting depth
         MacroDepth: int                                // macro / super() recursion depth (bounds self-recursion)
+        RenderMarkdown: string -> string               // markdown → HTML hook (injected; Markdig-backed in the host)
         LastLine: int ref                              // most recently processed source line (for errors)
         ControlFlow: string ref                        // "" | "break" | "continue" (consumed by the nearest for loop)
     }
@@ -485,6 +486,14 @@ module internal Renderer =
                     | Ok h -> sb.Append(h) |> ignore
                     | Error e -> error <- Some e
 
+                | "markdown" ->
+                    // Render the block body as a Zeta template first, so
+                    // variables and tags inside are expanded, then hand the
+                    // result to the Markdig pipeline (via the injected hook).
+                    match bodyHtml.Value with
+                    | Ok mdHtml -> sb.Append(env.RenderMarkdown mdHtml) |> ignore
+                    | Error e -> error <- Some e
+
                 | "filter" ->
                     let fname = if args.Length > 0 then args.[0] else ""
                     match bodyHtml.Value with
@@ -508,7 +517,7 @@ module internal Renderer =
                     | Ok h -> sb.Append(h) |> ignore
                     | Error e -> error <- Some e
 
-                | "now" | "endblock" | "endfor" | "endif" | "endmacro" | "endcall" | "endraw" | "endfilter" | "endwith" ->
+                | "now" | "endblock" | "endfor" | "endif" | "endmacro" | "endcall" | "endraw" | "endfilter" | "endwith" | "endmarkdown" ->
                     ()  // closing tags are handled by findMatchingEnd
 
                 | _ -> ()  // unknown tag — silently ignore (Zeta behavior)

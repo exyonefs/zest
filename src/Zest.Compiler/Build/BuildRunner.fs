@@ -80,6 +80,9 @@ module BuildRunner =
             EngineHost.clearSearchDirs ()
             EngineHost.addSearchDir includesDir
             EngineHost.addSearchDir layoutsDir
+            // {% markdown %} blocks use the same Markdig pipeline (and URL
+            // sanitisation) as Markdown pages and F# `md` helpers.
+            EngineHost.setMarkdownRenderer Markdown.toHtml
 
             progress.OutputDir <- outputDir
 
