@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Zest.Markup.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Zest.Markup\Zest.Markup.fsproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\TestSupport.fs" Link="TestSupport.fs" />
+    <Compile Include="DslTests.fs" />
+    <Compile Include="TextAndDateTests.fs" />
+    <Compile Include="SequencesTests.fs" />
+    <Compile Include="StylesheetTests.fs" />
+    <Compile Include="SeoAndFeedsTests.fs" />
+    <Compile Include="CollectionsTests.fs" />
+  </ItemGroup>
+</Project>

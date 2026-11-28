@@ -39,3 +39,9 @@ packages/
 
 # Logs
 *.log
+
+# Test and coverage results
+TestResults/
+artifacts/
+*.trx
+coverage.cobertura.xml

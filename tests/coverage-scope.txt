@@ -1,0 +1,26 @@
+# Core deterministic modules covered by the unit-test coverage gate.
+# Paths are relative to src/ and use '\' separators on every OS.
+# FSI orchestration, file/process I/O, HTTP serving and file watching are
+# exercised by tests_external (CLI black-box tests) and are out of scope here.
+
+Zest.Compiler\Primitives\*.fs
+Zest.Compiler\Model\Slug.fs
+Zest.Compiler\Model\FileTypes.fs
+Zest.Compiler\Model\SiteConfig.fs
+Zest.Compiler\Model\ContentMeta.fs
+Zest.Compiler\Model\ContentPage.fs
+Zest.Compiler\Model\BuildTypes.fs
+Zest.Compiler\Model\Diagnostics.fs
+Zest.Compiler\Zess\CoreParser.fs
+Zest.Compiler\Zess\ColorPipeline.fs
+Zest.Compiler\Zess\Parser.fs
+Zest.Compiler\Zess\CssWriter.fs
+Zest.Compiler\Zess\Engine.fs
+Zest.Compiler\Rendering\Escape.fs
+Zest.Compiler\Rendering\HtmlWriter.fs
+Zest.Compiler\Rendering\Markdown.fs
+Zest.Compiler\Rendering\PagedResult.fs
+Zest.Compiler\Rendering\PageData.fs
+Zest.Compiler\Build\PermalinkRouter.fs
+Zest.Compiler\Build\LocaleLoader.fs
+Zest.Markup\Primitives\Text.fs

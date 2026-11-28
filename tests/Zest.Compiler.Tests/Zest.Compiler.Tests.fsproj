@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Zest.Compiler.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- xUnit drives the suite; coverlet.collector produces the Cobertura report
+         that tests/check-coverage.ps1 turns into the 80% line-coverage gate. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Zest.Compiler\Zest.Compiler.fsproj" />
+  </ItemGroup>
+
+  <!-- Shared helpers are linked from tests/Shared so the test projects keep one source of truth. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\TestSupport.fs" Link="TestSupport.fs" />
+    <Compile Include="..\Shared\CompilerSupport.fs" Link="CompilerSupport.fs" />
+    <Compile Include="Primitives\SlugFormatterTests.fs" />
+    <Compile Include="Primitives\TextMetricsTests.fs" />
+    <Compile Include="Primitives\DateFormatterTests.fs" />
+    <Compile Include="Model\SlugTests.fs" />
+    <Compile Include="Model\FileTypesTests.fs" />
+    <Compile Include="Model\SiteConfigTests.fs" />
+    <Compile Include="Model\ModelAndDiagnosticTests.fs" />
+    <Compile Include="Model\SitePathsTests.fs" />
+    <Compile Include="Zess\ColorPipelineTests.fs" />
+    <Compile Include="Zess\ZessLanguageTests.fs" />
+    <Compile Include="Rendering\EscapeTests.fs" />
+    <Compile Include="Rendering\HtmlWriterTests.fs" />
+    <Compile Include="Rendering\ElementsAndModifiersTests.fs" />
+    <Compile Include="Rendering\FormattingTests.fs" />
+    <Compile Include="Rendering\MarkdownAndAuthoringTests.fs" />
+    <Compile Include="Rendering\PageAndPartialTests.fs" />
+    <Compile Include="Build\PermalinkRouterTests.fs" />
+    <Compile Include="Build\FrontMatterParserTests.fs" />
+    <Compile Include="Build\LocaleLoaderTests.fs" />
+    <Compile Include="Build\ArchiveSupportTests.fs" />
+    <Compile Include="Execution\PageEvaluatorTests.fs" />
+    <Compile Include="Execution\FsiRunnerTests.fs" />
+    <Compile Include="Execution\ScriptHostTests.fs" />
+    <Compile Include="Execution\PageStoreTests.fs" />
+  </ItemGroup>
+</Project>
