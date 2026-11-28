@@ -423,6 +423,14 @@ th, td [
   padding-left: 0;
 ]
 
+/* The chips are flex items, so `gap` alone spaces them. The global `li + li`
+   margin would otherwise land inside every chip's margin box instead of
+   between the rows: in a flex line the cross size is shared, so each chip after
+   the first is shortened by that much and only the first keeps full height. */
+.term-list__item [
+  margin-top: 0;
+]
+
 .term-list__item a [
   display: inline-block;
   padding: 0.25rem 0.625rem;
