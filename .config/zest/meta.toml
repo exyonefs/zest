@@ -9,6 +9,6 @@
 # prints whichever version this file declares.
 
 [meta]
-version    = "1.0.0"
+version    = "1.0.1"
 header     = "Zest v{0} — Extremely Static-site Toolkit"
 ecosystem  = "Ecosystem: .zest.fsx + .zeta + .zess"

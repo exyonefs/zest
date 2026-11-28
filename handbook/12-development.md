@@ -25,7 +25,7 @@
 - **默认不产符号、不产 XML 文档**（`DebugType = none`、`DebugSymbols = false`）—— 需要覆盖率时必须显式 `-p:DebugType=portable`（CI 的 test job 就这么做）；
 - `IsPackable = false`：库项目不单独发 NuGet，全部随 `zest` 工具包发布；
 - F# 项目额外 `NoWarn = 0025;0026;0064;3218`，并固定 `FSharpCoreImplicitPackageVersion = 10.1.204`；
-- `Version` **从 `.config/zest/meta.toml` 用正则读出**（`:35-39`，当前 `1.0.0`，同时派生 `AssemblyVersion = 1.0.0.0`），所以**版本只改那一处**。
+- `Version` **从 `.config/zest/meta.toml` 用正则读出**（`:35-39`，当前 `1.0.1`，同时派生 `AssemblyVersion = 1.0.1.0`），所以**版本只改那一处**。
 
 ---
 
