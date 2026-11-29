@@ -155,7 +155,7 @@ render [
 # About
 This page is a **native template** written in `.zest.fsx` (real F#), where
 Markdown and the HTML DSL live side by side.
-Learn more at the [Zest repository](https://github.com/zest-ssg/zest).
+Learn more at the [Zest repository](https://github.com/exyonefs/zest).
 """
     ]
 ]
@@ -672,7 +672,7 @@ written, even on a bad build" possible.
 ## Building from Source
 
 ```bash
-git clone https://github.com/zest-ssg/zest
+git clone https://github.com/exyonefs/zest
 cd zest
 dotnet build zest.sln
 

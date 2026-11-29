@@ -1,5 +1,5 @@
 # Zest SSG — Engineering Guidelines
-**Scope**: This document governs AI agents and human maintainers working in the `zest-ssg/zest` repository.
+**Scope**: This document governs AI agents and human maintainers working in the `exyonefs/zest` repository.
 **Purpose**: Keep the C#/F# architecture boundaries clean and the code simple, correct, and readable. Rules serve readers, not ceremony.
 ---
 ## 1. Philosophy
