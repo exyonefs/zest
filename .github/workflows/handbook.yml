@@ -1,0 +1,80 @@
+# Build the handbook site with the freshly built Zest CLI and push the result to
+# the `gh-pages` branch. Enable it once in repository settings:
+#   Settings → Pages → Build and deployment → Source: Deploy from a branch
+#                                → Branch: gh-pages / (root)
+#
+# The site is built from handbook/ (config, layouts, includes, data, Zess
+# stylesheet and the chapters in handbook/content).  The compiler itself is
+# built from src/, so documentation is always rendered by the current code.
+
+name: handbook
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'handbook/**'
+      - 'src/**'
+      - 'Directory.Build.props'
+      - '.github/workflows/handbook.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: handbook-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # A project page is served from /<repo>/, while <owner>.github.io is served
+      # from /.  _finalize.fsx rebases internal absolute links on this value.
+      - name: Compute base path
+        id: base
+        run: |
+          repo="${GITHUB_REPOSITORY#*/}"
+          if [ "$repo" = "${GITHUB_REPOSITORY_OWNER}.github.io" ]; then
+            echo "path=" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=/${repo}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the Zest CLI
+        run: dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -o "$RUNNER_TEMP/zest"
+
+      - name: Build the handbook
+        env:
+          ZEST_BASE_PATH: ${{ steps.base.outputs.path }}
+        run: dotnet "$RUNNER_TEMP/zest/zest.dll" build handbook
+
+      # Incremental-build bookkeeping lands in the output directory. It is
+      # meaningless for a published site (and CI always builds from scratch).
+      - name: Strip build caches from the output
+        run: |
+          find handbook/_site -name '.zest-*.log' -delete
+          find handbook/_site -name '.zess-cache.log' -delete
+
+      - name: Publish to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./handbook/_site
+          force_orphan: true
+          commit_message: 'docs: rebuild handbook from ${{ github.sha }}'
