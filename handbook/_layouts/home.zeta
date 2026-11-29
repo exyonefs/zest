@@ -1,0 +1,29 @@
+{% extends "shell" %}
+
+{# 首页：正文来自 content/index.md，章节卡片来自 _data/chapters.toml。 #}
+{% block content %}
+<article class="home">
+  <header class="hero">
+    <p class="hero__eyebrow">Zest SSG</p>
+    <h1 class="hero__title">{{ page.title | default(site.title) }}</h1>
+    <p class="hero__lead">{{ site.description }}</p>
+    <p class="hero__meta">
+      {{ site.chapterCount }} 章 · 基于 <code>{{ site.revision }}</code> · 本站由 Zest 自身构建
+    </p>
+  </header>
+
+  <div class="home__intro">{{ content | safe }}</div>
+
+  <ol class="cards">
+    {% for c in site.chapters.items %}
+    <li class="card">
+      <a class="card__link" href="{{ c.url }}">
+        <span class="card__num">第 {{ c.n }} 章</span>
+        <span class="card__title">{{ c.title }}</span>
+        <span class="card__summary">{{ c.summary }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</article>
+{% endblock %}

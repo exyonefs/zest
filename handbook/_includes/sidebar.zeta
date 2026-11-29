@@ -1,0 +1,13 @@
+<nav class="sidebar" aria-label="章节导航">
+  <p class="sidebar__label">目录</p>
+  <ol class="sidebar__list">
+    {% for c in site.chapters.items %}
+    <li class="sidebar__item">
+      <a class="sidebar__link{% if c.url == page.url %} sidebar__link--current{% endif %}" href="{{ c.url }}">
+        <span class="sidebar__num">{{ c.n }}</span>
+        <span class="sidebar__title">{{ c.title }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</nav>

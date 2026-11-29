@@ -1,0 +1,10 @@
+<footer class="footer">
+  <div class="footer__inner">
+    <p class="footer__text">
+      © {{ site.buildYear }} {{ site.author }} · 依据 <code>{{ site.revision }}</code> 的代码整理
+    </p>
+    <p class="footer__text">
+      由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+    </p>
+  </div>
+</footer>

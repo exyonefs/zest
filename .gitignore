@@ -30,6 +30,7 @@ Thumbs.db
 # Zest
 docs/
 site/
+_site/
 themes/
 
 # NuGet packages

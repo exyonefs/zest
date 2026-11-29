@@ -1,0 +1,23 @@
+# Zest site configuration for the handbook.
+#
+# [site]  → metadata surfaced to templates as `site.*`
+# [build] → output location and build options
+#
+# Everything here is optional: delete this file and the site still builds.
+
+[site]
+title = "Zest 技术手册"
+description = "Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。"
+# Canonical prefix only — absolute internal links are rebased at build time by
+# _finalize.fsx (ZEST_BASE_PATH), so the same sources work at a site root or
+# under a GitHub Pages project path.
+url = "https://exyonefs.github.io/zest"
+author = "Zest Contributors"
+language = "zh-CN"
+# Every content page that does not name a layout lands in _layouts/doc.zeta.
+default_layout = "doc"
+
+[build]
+output = "_site"
+parallel = true
+incremental = true

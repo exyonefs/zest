@@ -1,3 +1,7 @@
++++
+title = "第 7 章 执行层：FSI、页面求值与 hook 脚本"
++++
+
 # 第 7 章 执行层：FSI、页面求值与 hook 脚本
 
 **受众**：编译器维护者、写 `_prebuild.fsx` / `_finalize.fsx` 的高级用户。

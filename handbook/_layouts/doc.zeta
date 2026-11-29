@@ -1,0 +1,12 @@
+{% extends "shell" %}
+
+{# 章节页：Markdown 正文自带 <h1>，布局只负责外层框架与页脚。 #}
+{% block content %}
+<article class="doc">
+  <div class="doc__body">{{ content | safe }}</div>
+  <nav class="doc__foot" aria-label="页面导航">
+    <a class="doc__back" href="/">← 返回目录</a>
+    <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+  </nav>
+</article>
+{% endblock %}

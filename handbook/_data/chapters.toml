@@ -1,0 +1,78 @@
+# 章节清单 —— 侧边导航（_includes/sidebar.zeta）与首页目录（_layouts/home.zeta）
+# 都从这一份数据渲染，模板里不再手写章节列表。
+#
+# url 必须与 content/ 下同名文件的默认路由一致：<文件名>/ ，例如
+# content/01-architecture.md → /01-architecture/ 。
+# 数组顺序即阅读顺序，因此不需要额外的排序字段。
+
+[[items]]
+n = 1
+title = "架构总览与模块拆分"
+url = "/01-architecture/"
+summary = "三个项目的分层、编译顺序、依赖关系与模块成熟度总表。"
+
+[[items]]
+n = 2
+title = "命令行与运行时"
+url = "/02-cli/"
+summary = "命令分发、选项解析、退出码，以及 DevServer、Watcher、Logger 与 Starter。"
+
+[[items]]
+n = 3
+title = "构建流水线"
+url = "/03-build-pipeline/"
+summary = "BuildRunner 的十四个阶段：内容管线、布局链、增量缓存、taxonomy 与资产。"
+
+[[items]]
+n = 4
+title = "内容模型：目录、元数据与路由"
+url = "/04-content-model/"
+summary = "什么文件会变成页面、页面叫什么、放在哪、元数据从哪来——站点契约所在。"
+
+[[items]]
+n = 5
+title = "Zeta 模板引擎"
+url = "/05-zeta/"
+summary = "模板语法、变量模型、过滤器、Loader 与错误类型。"
+
+[[items]]
+n = 6
+title = "Zess 样式编译器"
+url = "/06-zess/"
+summary = "三种语法模式、编译管线、@use 模块、内置函数与文件级缓存。"
+
+[[items]]
+n = 7
+title = "执行层：FSI、页面求值与 hook"
+url = "/07-execution/"
+summary = "长驻 FSI 会话、批量求值、PageStore，以及两个 hook 脚本的协议。"
+
+[[items]]
+n = 8
+title = "渲染层：HtmlNode、写出与格式化"
+url = "/08-rendering/"
+summary = "节点树 DSL、HTML 写出与格式化、Markdown 渲染与页面构建。"
+
+[[items]]
+n = 9
+title = "面向作者的 DSL：Zest.Markup"
+url = "/09-markup-dsl/"
+summary = "元素助手、Stylesheet、Collections、Seo 与 Feeds，字符串即页面。"
+
+[[items]]
+n = 10
+title = "写作指南：页面、布局、分页与 hook"
+url = "/10-authoring/"
+summary = "以 Starter 的真实文件为范例，讲清页面脚本、布局、分页与 hook 的写法。"
+
+[[items]]
+n = 11
+title = "配置全表：_config.toml"
+url = "/11-configuration/"
+summary = "_config.toml 的全部键位、优先级，以及每个键最终落到哪个字段。"
+
+[[items]]
+n = 12
+title = "开发、测试与排查"
+url = "/12-development/"
+summary = "构建/测试/打包、新增模块 checklist，以及现场故障排查。"
