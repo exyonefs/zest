@@ -1,0 +1,1128 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 5 章 Zeta 模板引擎 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 5 章 Zeta 模板引擎">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/05-zeta/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/05-zeta/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="zeta">
+              第 5 章 Zeta 模板引擎
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：主题作者、需要改模板语法的维护者。 <strong>代码</strong> ： <code>src/Zest.Compiler/Zeta/**</code> （8 个模块）。 <strong>结论先行</strong> ：Zest 只有 <strong>一个</strong> 模板语言，没有 Nunjucks/Liquid 备选。 <code>Nunjucks</code> 只是扩展名 <code>.njk</code> 的别名常量。
+            </p>
+            <hr />
+            <h2 id="api">
+              5.1 公开 API
+            </h2>
+            <h3 id="section">
+              引擎实例
+            </h3>
+            <pre><code class="language-fsharp">type Engine()                                             // Zeta/Engine.fs:23
+member _.Render(templateText: string) (variables: IDictionary&lt;string, obj&gt;)
+    : Result&lt;string, ZetaError&gt;                           // :50
+member this.RenderFile(filePath: string) (variables: ...) : Result&lt;string, ZetaError&gt;   // :86
+member _.RegisterFilter(name: string) (fn: ZetaFilter)    // :102
+member _.SetLoadFile(fn: string -&gt; Result&lt;string,string&gt;) // :36
+member _.SetMarkdownRenderer(fn: string -&gt; string)        // :42
+member _.ClearCache()                                     // :106
+</code></pre>
+            <h3 id="section-1">
+              构建期使用的宿主
+            </h3>
+            <pre><code class="language-fsharp">module EngineHost                                         // Zeta/EngineHost.fs:21
+let instance : Engine                                     // :94  进程级单例
+let addSearchDir (dir: string) : unit                     // :37
+let clearSearchDirs () : unit                             // :45
+let setMarkdownRenderer (fn: string -&gt; string) : unit     // :100
+let render (templateText: string) (variables: ...) : Result&lt;string, ZetaError&gt;   // :103
+let clearCaches () : unit                                 // :107
+let buildContext (pairs: (string * obj) seq) : IDictionary&lt;string,obj&gt;          // :115
+</code></pre>
+            <p>
+              <code>buildContext</code>
+              是 <strong>扁平键转嵌套字典</strong> 的唯一入口： <code>&quot;site.title&quot;</code> → <code>{site:{title:...}}</code> ； <code>&quot;content&quot;</code> 保持原样。所有 <code>PagePipeline</code> / <code>LayoutChain</code> 的上下文组装最终都经过它。
+            </p>
+            <h3 id="section-2">
+              线程模型
+            </h3>
+            <p>
+              <code>Engine</code>
+              的不可变部分是 <code>Tokenizer</code> + <code>Renderer</code> ；可变槽只有 <code>loadFileFn</code> 、 <code>markdownFn</code> 、 <code>templateCache</code> ，三者只在构建 setup 阶段写一次（文件头注释 <code>Engine.fs:12-15</code> ）。因此 <code>Render</code> 可以被并行页面worker 调用。
+            </p>
+            <blockquote>
+              <p>
+                例外： <code>Evaluator.customFilters</code> 是 <strong>模块级可变字典</strong> （ <code>Engine.RegisterFilter</code> 直接写它， <code>Engine.fs:103</code> ）。过滤器必须在并行渲染开始前注册完毕；运行期新增过滤器不是线程安全的。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="section-3">
+              5.2 渲染管线
+            </h2>
+            <pre><code>模板文本
+  └─ Tokenizer.tokenize            → Token list（带 TokenRange 零拷贝窗口）
+       └─ Renderer.renderTokens    → 逐 token 分派
+            ├─ TextToken           → 原样输出
+            ├─ VarToken            → evalExpr → 自动转义 → 输出
+            └─ TagToken            → 标签分派（块级标签用 findMatchingEnd 定位闭合）
+  └─ Result&lt;string, ZetaError&gt;
+</code></pre>
+            <p>
+              关键实现细节：
+            </p>
+            <ul>
+              <li>
+                <strong>零拷贝窗口</strong>
+                ：块标签的 body 用 <code>TokenRange{Source;Start;Count}</code> 表示（ <code>Renderer.fs:166-169</code> ），body 是 <code>lazy</code> ， <code>if/for/set/macro/break</code> 等不消费 body 的标签不会白渲染一次。
+              </li>
+              <li>
+                <strong><code>RenderEnv</code></strong>
+                （ <code>Renderer.fs:30-45</code> ）携带： <code>Variables</code> 、 <code>LoadTemplate</code> 、 <code>ChildBlocks</code> 、 <code>BlockStack</code> 、 <code>Macros</code> 、 <code>Blocks</code> 、 <code>RenderMarkdown</code> 、 <code>LastLine</code> （错误行号）、 <code>ControlFlow</code> （break/continue）。
+              </li>
+              <li>
+                <strong>错误行号</strong>
+                ： <code>Engine.Render</code> 用 <code>lastLine</code> ref 记录最后一次求值行，异常被包装成 <code>ZetaError.RuntimeError(msg, line)</code> （ <code>Engine.fs:51/77-78</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="renderer.fs">
+              5.3 语法参考（以 <code>Renderer.fs</code> 分派表为准）
+            </h2>
+            <h3 id="section-4">
+              插值与注释
+            </h3>
+            <pre><code class="language-zeta">{{ page.title }}            自动 HTML 转义（字符串）
+{{ page.content | safe }}   跳过转义
+{# 单行注释 #}
+</code></pre>
+            <p>
+              转义规则（ <code>Renderer.fs:144-149</code> ）： <code>SafeString</code> 原样输出； <code>string</code> 走 <code>HtmlEncode</code> ； <code>null</code> 输出空串；其它类型 <code>toStr</code> 后 <strong>不转义</strong> 。所以 <code>{{ 123 }}</code> 安全， <code>{{ someObject }}</code> 的内容不做转义处理。
+            </p>
+            <h3 id="section-5">
+              条件
+            </h3>
+            <pre><code class="language-zeta">{% if page.draft %}
+  ...
+{% elif page.tags.length &gt; 3 %}
+  ...
+{% else %}
+  ...
+{% endif %}
+</code></pre>
+            <ul>
+              <li>
+                <code>elif</code>
+                与 <code>elseif</code> 都支持（ <code>Renderer.fs:547</code> ）。
+              </li>
+              <li>
+                分支切分由 <code>splitIfBranches</code> 完成，嵌套 <code>if/for</code> 的 <code>elif/else</code> 不会被外层误切（ <code>:531-534</code> ）。
+              </li>
+            </ul>
+            <h3 id="section-6">
+              循环
+            </h3>
+            <pre><code class="language-zeta">{% for post in pages %}
+  {{ loop.index }}/{{ loop.length }} {{ post.title }}
+{% else %}
+  没有文章
+{% endfor %}
+{% for key, value in params %}   {# 字典解构 #}
+  {{ key }} = {{ value }}
+{% endfor %}
+</code></pre>
+            <p>
+              <code>loop</code>
+              字段（ <code>Renderer.fs:240-247</code> ）：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    字段
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                  <th>
+                    对流式 IEnumerable 可用
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>index</code>
+                    / <code>index0</code>
+                  </td>
+                  <td>
+                    1-based / 0-based 序号
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>first</code>
+                  </td>
+                  <td>
+                    是否首个
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>last</code>
+                  </td>
+                  <td>
+                    是否末个
+                  </td>
+                  <td>
+                    ❌（不缓冲即不知末尾）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>length</code>
+                  </td>
+                  <td>
+                    总数
+                  </td>
+                  <td>
+                    ❌
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>revindex</code>
+                    / <code>revindex0</code>
+                  </td>
+                  <td>
+                    倒数序号
+                  </td>
+                  <td>
+                    ❌
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>depth</code>
+                    / <code>depth0</code>
+                  </td>
+                  <td>
+                    嵌套层数
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>previtem</code>
+                    / <code>nextitem</code>
+                  </td>
+                  <td>
+                    前后元素
+                  </td>
+                  <td>
+                    ❌
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <blockquote>
+              <p>
+                <code>IList</code>
+                （数组、 <code>List&lt;T&gt;</code> ）走带索引分支，全部字段可用；纯 <code>IEnumerable</code> 走单遍流式分支（ <code>Renderer.fs:250-300</code> ）。 <strong>给模板传数组，不要传懒序列</strong> ，否则 <code>loop.last</code> 之类的判断会静默失效。
+              </p>
+            </blockquote>
+            <h3 id="section-7">
+              继承与块
+            </h3>
+            <pre><code class="language-zeta">{# _layouts/base.zeta #}
+&lt;html&gt;{% block content %}默认内容{% endblock %}&lt;/html&gt;
+{# 子布局 #}
+{% extends &quot;base&quot; %}
+{% block content %}覆盖内容{% endblock %}
+</code></pre>
+            <ul>
+              <li>
+                <code>extends</code>
+                先加载父模板，父模板渲染时用 <code>ChildBlocks</code> 覆盖同名块（ <code>Renderer.fs:306-351</code> ）。
+              </li>
+              <li>
+                <code>{% block %}</code>
+                的自引用（ <code>{{ block.super }}</code> 语义）由 <code>BlockStack</code> 支持；具体字段见 <code>Renderer.fs</code> 的 <code>BlockStack</code> 处理。
+              </li>
+              <li>
+                继承深度上限 10（ <code>Engine.fs:57</code> ），超出返回 <code>Circular include/extends detected</code> 。
+              </li>
+            </ul>
+            <h3 id="section-8">
+              包含
+            </h3>
+            <pre><code class="language-zeta">{% include &quot;head&quot; %}
+{% include &quot;partials/card.html&quot; %}
+</code></pre>
+            <p>
+              解析顺序（ <code>EngineHost.candidatePaths</code> ， <code>:55-76</code> ）：
+            </p>
+            <ol>
+              <li>
+                按原样写死的路径；
+              </li>
+              <li>
+                无已知扩展名时，依次追加 <code>.html</code> → <code>.zeta</code> → <code>.njk</code> ；
+              </li>
+              <li>
+                上述规则再对每个已注册的搜索目录（ <code>_layouts</code> 、 <code>_includes</code> ，按注册顺序）重复。
+              </li>
+            </ol>
+            <p>
+              安全边界： <code>ZetaPaths.resolveWithinRoot</code> （ <code>Engine.fs:59</code> ）拒绝逃出项目根的路径。
+            </p>
+            <h3 id="section-9">
+              变量与作用域
+            </h3>
+            <pre><code class="language-zeta">{% set title = page.title %}          {# 赋值（没有 assign！） #}
+{% with a = 1, b = 2 %}...{% endwith %}   {# 块级作用域 #}
+</code></pre>
+            <ul>
+              <li>
+                <code>{% set %}</code>
+                写入渲染上下文， <strong>对后续兄弟节点可见</strong> ； <code>{% with %}</code> 内的 <code>set</code> 不外泄（ <code>Renderer.fs:506-518</code> ）。
+              </li>
+              <li>
+                ⚠️ 仓库根 <code>README.md</code> 写的是 <code>{% assign %}</code> ， <strong>实现里没有这个标签</strong> ；写 <code>assign</code> 会命中&quot;未知标签静默忽略&quot;分支（ <code>Renderer.fs:523</code> ），表现是&quot;这段没输出、也没有报错&quot;。
+              </li>
+            </ul>
+            <h3 id="section-10">
+              宏
+            </h3>
+            <pre><code class="language-zeta">{% macro card(title, url) %}
+  &lt;a href=&quot;{{ url }}&quot;&gt;{{ title }}&lt;/a&gt;
+{% endmacro %}
+{{ card(&quot;首页&quot;, &quot;/&quot;) }}            {# 或 {% call card(&quot;首页&quot;,&quot;/&quot;) %} #}
+{% import &quot;macros.zeta&quot; as m %}
+{{ m.card(&quot;x&quot;, &quot;/y&quot;) }}
+{% from &quot;macros.zeta&quot; import card %}
+</code></pre>
+            <p>
+              支持 <code>macro</code> / <code>call</code> / <code>import</code> / <code>from</code> （ <code>Renderer.fs:393/417/445/462</code> ），宏嵌套深度由 <code>MacroDepth</code> 限制。
+            </p>
+            <h3 id="markdown">
+              原样与 Markdown
+            </h3>
+            <pre><code class="language-zeta">{% raw %}{{ 不被解析 }}{% endraw %}
+{% markdown %}
+## 这里按 Markdown 渲染
+{% endmarkdown %}
+</code></pre>
+            <p>
+              <code>{% markdown %}</code>
+              使用 <code>Engine.SetMarkdownRenderer</code> 注入的渲染器——构建期注入的是 <code>Markdown.toHtml</code> （ <code>BuildRunner.fs:85</code> ），因此站点内 Markdown 渲染规则统一（含 URL 消毒）。
+            </p>
+            <h3 id="section-11">
+              其它
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    标签
+                  </th>
+                  <th>
+                    用途
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>{% filter name %}...{% endfilter %}</code>
+                  </td>
+                  <td>
+                    对块内容应用过滤器
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>{% break %}</code>
+                    / <code>{% continue %}</code>
+                  </td>
+                  <td>
+                    作用于最近一层 <code>for</code> （ <code>ControlFlow</code> ref）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>{# ... #}</code>
+                  </td>
+                  <td>
+                    注释，不输出
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <strong>未知标签被静默忽略</strong>
+              （ <code>Renderer.fs:523</code> 的 <code>| _ -&gt; ()</code> ，注释写着 &quot;Zeta behavior&quot;）。这是本章最重要的坑：拼错标签不会报错，只会少一段输出。
+            </p>
+            <hr />
+            <h2 id="section-12">
+              5.4 变量模型
+            </h2>
+            <p>
+              模板能看到的变量由调用点决定，但键名是固定的：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    来源
+                  </th>
+                  <th>
+                    可用位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>site.*</code>
+                  </td>
+                  <td>
+                    <code>BuildRunner</code>
+                    注入的 globalData
+                  </td>
+                  <td>
+                    全部
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>menu.&lt;name&gt;</code>
+                  </td>
+                  <td>
+                    <code>[menu.&lt;name&gt;]</code>
+                    配置
+                  </td>
+                  <td>
+                    全部
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>params.*</code>
+                  </td>
+                  <td>
+                    <code>[params]</code>
+                  </td>
+                  <td>
+                    全部
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>page.*</code>
+                  </td>
+                  <td>
+                    <code>ContentMeta</code>
+                    （ <code>page.title</code> 、 <code>page.tags</code> 、 <code>page.date</code> …）
+                  </td>
+                  <td>
+                    布局/页面
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>content</code>
+                    / <code>page.content</code>
+                  </td>
+                  <td>
+                    内层 HTML
+                  </td>
+                  <td>
+                    布局
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pages</code>
+                  </td>
+                  <td>
+                    全部非草稿页的 Zeta 视图
+                  </td>
+                  <td>
+                    布局/索引页
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tags</code>
+                    / <code>collections</code>
+                  </td>
+                  <td>
+                    <code>PageStore</code>
+                    的归档视图
+                  </td>
+                  <td>
+                    布局/归档页
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pagination.*</code>
+                  </td>
+                  <td>
+                    分页生成器注入
+                  </td>
+                  <td>
+                    分页页
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>locale.&lt;lang&gt;.&lt;key&gt;</code>
+                  </td>
+                  <td>
+                    <code>_locales</code>
+                  </td>
+                  <td>
+                    全部
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>&lt;include 文件名&gt;</code>
+                  </td>
+                  <td>
+                    <code>PageStore.setIncludes</code>
+                  </td>
+                  <td>
+                    布局
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>loop</code>
+                  </td>
+                  <td>
+                    <code>for</code>
+                    内建
+                  </td>
+                  <td>
+                    循环体
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>pages</code>
+              中每个元素的可用字段由 <code>PageStore.pageToZetaDict</code> 决定； <code>page.tags</code> 是 <strong><code>string[]</code></strong> （不是 list）， <code>page.categories</code> 是 <code>List&lt;obj&gt;</code> ——这个不对称是刻意的，为了兼容模板里的 <code>for</code> 与 <code>join</code> （ <code>LayoutChain.fs</code> 的 <code>renderNonFsx</code> 注释）。
+            </p>
+            <hr />
+            <h2 id="section-13">
+              5.5 过滤器
+            </h2>
+            <h3 id="zetaevaluator.fs">
+              内置（ <code>Zeta/Evaluator.fs</code> ）
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    类别
+                  </th>
+                  <th>
+                    名字
+                  </th>
+                  <th>
+                    行
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    字符串
+                  </td>
+                  <td>
+                    <code>capitalize</code>
+                    <code>lower</code>
+                    / <code>lowercase</code> <code>upper</code> / <code>uppercase</code> <code>title</code> <code>trim</code> <code>nl2br</code> <code>string</code> / <code>str</code> <code>striptags</code> <code>truncate</code> <code>replace</code> <code>slugify</code> <code>urlencode</code>
+                  </td>
+                  <td>
+                    285-310
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    转义
+                  </td>
+                  <td>
+                    <code>safe</code>
+                    （跳过转义）、 <code>escape</code> / <code>e</code>
+                  </td>
+                  <td>
+                    301-302
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    数字
+                  </td>
+                  <td>
+                    <code>int</code>
+                    <code>float</code>
+                    <code>abs</code>
+                    <code>round</code>
+                  </td>
+                  <td>
+                    338-341
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    集合
+                  </td>
+                  <td>
+                    <code>length</code>
+                    <code>reverse</code>
+                    <code>first</code>
+                    <code>last</code>
+                    <code>join</code>
+                    <code>sort</code>
+                    <code>slice</code>
+                    <code>keys</code>
+                    <code>values</code>
+                    <code>sum</code>
+                    <code>min</code>
+                    <code>max</code>
+                  </td>
+                  <td>
+                    347-512
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    序列化
+                  </td>
+                  <td>
+                    <code>json</code>
+                    / <code>dump</code>
+                  </td>
+                  <td>
+                    525
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    默认值
+                  </td>
+                  <td>
+                    <code>default</code>
+                    / <code>d</code>
+                  </td>
+                  <td>
+                    531
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    日期
+                  </td>
+                  <td>
+                    <code>date</code>
+                  </td>
+                  <td>
+                    541
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              调用形式： <code>{{ v | name(arg1, arg2) }}</code> ；参数在 <code>args: obj[]</code> 中。
+            </p>
+            <h3 id="zest-executionzetafilters.fs107-400">
+              Zest 自定义（ <code>Execution/ZetaFilters.fs:107-400</code> ）
+            </h3>
+            <p>
+              这些是 Zest 在 Zeta 之上的语义扩展，由 <code>ZetaFilters.registerAllFilters</code> （ <code>:91</code> ）在构建期注册。以下为 <strong>完整清单</strong> （行号即 <code>RegisterFilter</code> 调用行）：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    过滤器
+                  </th>
+                  <th>
+                    行
+                  </th>
+                  <th>
+                    语义
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>pages_by_tag</code>
+                    / <code>by_tag</code>
+                  </td>
+                  <td>
+                    107/108
+                  </td>
+                  <td>
+                    取某标签下的页面
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>recent</code>
+                  </td>
+                  <td>
+                    111
+                  </td>
+                  <td>
+                    最近的 N 篇
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>by_collection</code>
+                  </td>
+                  <td>
+                    126
+                  </td>
+                  <td>
+                    按 <code>collection</code> 字段筛选
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>search</code>
+                  </td>
+                  <td>
+                    144
+                  </td>
+                  <td>
+                    简易全文匹配
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>where</code>
+                  </td>
+                  <td>
+                    160
+                  </td>
+                  <td>
+                    按字段相等过滤（ <code>where(&quot;draft&quot;, &quot;false&quot;)</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>readingTime</code>
+                  </td>
+                  <td>
+                    186
+                  </td>
+                  <td>
+                    估算阅读分钟
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>wordCount</code>
+                  </td>
+                  <td>
+                    192
+                  </td>
+                  <td>
+                    中英混排计数（CJK 按字、西文按词）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>year</code>
+                  </td>
+                  <td>
+                    197
+                  </td>
+                  <td>
+                    当前年份（版权行用）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>limit</code>
+                  </td>
+                  <td>
+                    201
+                  </td>
+                  <td>
+                    集合切片
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>relatedPosts</code>
+                  </td>
+                  <td>
+                    212
+                  </td>
+                  <td>
+                    按共享标签推荐
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>groupByYear</code>
+                  </td>
+                  <td>
+                    232
+                  </td>
+                  <td>
+                    按年分组（归档页用）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>readableDate</code>
+                  </td>
+                  <td>
+                    257
+                  </td>
+                  <td>
+                    人类可读日期
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>dateToRfc3339</code>
+                  </td>
+                  <td>
+                    263
+                  </td>
+                  <td>
+                    RFC3339（feed 用）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>archiveDate</code>
+                  </td>
+                  <td>
+                    269
+                  </td>
+                  <td>
+                    归档分组日期
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>slugify</code>
+                  </td>
+                  <td>
+                    276
+                  </td>
+                  <td>
+                    与路由一致的 slug
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>stripHtml</code>
+                  </td>
+                  <td>
+                    282
+                  </td>
+                  <td>
+                    去标签、去链接语法
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>t</code>
+                  </td>
+                  <td>
+                    298
+                  </td>
+                  <td>
+                    i18n： <code>'nav.home' \| t</code> 或 <code>t('zh')</code> ，额外参数支持 <code>{name}</code> 插值
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>prevPost</code>
+                    / <code>nextPost</code>
+                  </td>
+                  <td>
+                    315/334
+                  </td>
+                  <td>
+                    同集合内的相邻页
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>searchIndex</code>
+                  </td>
+                  <td>
+                    356
+                  </td>
+                  <td>
+                    生成客户端搜索索引
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pjaxScript</code>
+                  </td>
+                  <td>
+                    395
+                  </td>
+                  <td>
+                    输出 PJAX 脚本片段
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              另外 <code>_prebuild.fsx</code> 里的 <code>addFilter name spec</code> 会以 <strong>过滤器管线</strong> 形式注册（ <code>:180-183</code> ），spec 是一串已注册过滤器名，按顺序套用。
+            </p>
+            <h3 id="section-14">
+              注册自定义过滤器
+            </h3>
+            <p>
+              过滤器类型是 <code>ZetaFilter = obj -&gt; string list -&gt; obj</code> （ <code>Zeta/Tokens.fs</code> ）。
+            </p>
+            <p>
+              <strong>① 脚本侧（推荐给站点作者）</strong>
+              ： <code>_prebuild.fsx</code> 里的 <code>addFilter</code> 接收的是 <strong>管线规格字符串</strong> ，因为在 FSI 子进程里定义的 F# 函数无法跨进程传给宿主：
+            </p>
+            <pre><code class="language-fsharp">// _prebuild.fsx —— 注册一个把值大写并加叹号的过滤器
+addFilter &quot;shout&quot; &quot;upper&quot;
+// 模板里：{{ 'hi' | shout }} → HI
+</code></pre>
+            <p>
+              规格是 <strong>用<code>|</code>串联的过滤器名</strong> ，例如 <code>addFilter &quot;shortTitle&quot; &quot;trim | truncate(20)&quot;</code> （ <code>ZetaFilters.fs:14</code> 的注释即给出 <code>&quot;upper | trim&quot;</code> 形式；解释器是宿主的 <code>applyPipeline</code> ， <code>:183</code> ）。
+            </p>
+            <p>
+              <strong>② 宿主侧（推荐给编译器开发者）</strong>
+              ：直接注册 F# 函数，可拿到 <code>args: string list</code> ：
+            </p>
+            <pre><code class="language-fsharp">EngineHost.instance.RegisterFilter &quot;shout&quot; (fun v args -&gt;
+    box ((string v).ToUpper() + if List.isEmpty args then &quot;!&quot; else args.Head))
+</code></pre>
+            <hr />
+            <h2 id="section-15">
+              5.6 缓存
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    缓存
+                  </th>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    失效
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>Engine.templateCache</code>
+                  </td>
+                  <td>
+                    文件绝对路径
+                  </td>
+                  <td>
+                    对比 <code>File.GetLastWriteTimeUtc</code> （ <code>Engine.fs:88-94</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Tokenizer.tokenCache</code>
+                  </td>
+                  <td>
+                    模板文本
+                  </td>
+                  <td>
+                    <code>Engine.ClearCache()</code>
+                    （ <code>:106-108</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>EngineHost.searchDirs</code>
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    <code>clearSearchDirs()</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              构建期在以下时机会清缓存： <code>build</code> 开始（ <code>BuildRunner</code> 阶段 2）、 <code>serve</code> 每次重建前（ <code>DevServer</code> 的 <code>EngineHost.clearCaches()</code> ）、 <code>--no-incremental</code> （ <code>BuildDriver.forceRefresh</code> ）。
+            </p>
+            <hr />
+            <h2 id="section-16">
+              5.7 错误处理
+            </h2>
+            <pre><code class="language-fsharp">type ZetaError =
+    | RuntimeError of message: string * line: int
+    | NotFound of name: string
+// ToString(): &quot;[Zeta] &lt;msg&gt; (line N)&quot;  /  &quot;Template not found: &lt;name&gt;&quot;
+</code></pre>
+            <ul>
+              <li>
+                <code>Render</code>
+                永不抛异常：所有异常都被包成 <code>RuntimeError</code> （ <code>Engine.fs:78</code> ）。
+              </li>
+              <li>
+                布局渲染失败时 <code>LayoutChain.renderNonFsx</code> <strong>不中断构建</strong> ：输出 <code>&lt;!-- Template error: ... --&gt;</code> 并写 stderr（ <code>LayoutChain.fs:285-287</code> ）。因此页面上出现这段注释就表示模板报错。
+              </li>
+              <li>
+                <code>NotFound</code>
+                只会在 <code>RenderFile</code> 直接读文件时出现；通过 <code>EngineHost</code> 的 <code>include</code> 走 <code>Error &quot;Template not found: ...&quot;</code> 字符串。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-17">
+              5.8 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong>未知标签静默忽略</strong>
+                ——拼错 <code>{% endfor %}</code> 这类闭合标签会得到 <code>Unclosed block tag</code> 错误，但拼错普通标签名则毫无提示。
+              </li>
+              <li>
+                <strong>没有<code>{% assign %}</code></strong>
+                ，请用 <code>{% set %}</code> 。
+              </li>
+              <li>
+                <strong>字符串自动转义，非字符串不转义</strong>
+                ；拼 HTML 请用 <code>| safe</code> ，但只在内容可信时使用。
+              </li>
+              <li>
+                <strong><code>include</code>的裸名会先查当前目录再查<code>_layouts</code>/<code>_includes</code></strong>
+                ；同名文件存在时，显式路径永远优先。
+              </li>
+              <li>
+                <strong>不要给模板传懒序列</strong>
+                ， <code>loop.last</code> / <code>length</code> 会失效。
+              </li>
+              <li>
+                <strong>过滤器注册必须在并行渲染前完成</strong>
+                （ <code>Evaluator.customFilters</code> 是全局可变字典）。
+              </li>
+              <li>
+                <strong><code>page.tags</code>是数组、<code>page.categories</code>是 List</strong>
+                ，写模板时别假设一致。
+              </li>
+              <li>
+                <strong>模板缓存键是路径 + mtime</strong>
+                ：同一秒内改写文件可能不生效，构建期请依赖 <code>clearCaches</code> 而不是 mtime。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

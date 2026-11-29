@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>手册说明 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="手册说明">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/overview/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/overview/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="section">
+              手册说明
+            </h1>
+            <blockquote>
+              <p>
+                本手册严格依据仓库中的实际代码编写，基准版本为 <code>5099956</code> （工作区当前 HEAD）。
+凡手册与代码冲突，以代码为准；发现的文档漂移记录在 <a href="#readme-%E4%B8%8E%E5%AE%9E%E7%8E%B0%E7%9A%84%E5%AF%B9%E8%B4%A6">README 与实现的对账</a> 。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="section-1">
+              1. 手册的受众
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    角色
+                  </th>
+                  <th>
+                    你会做什么
+                  </th>
+                  <th>
+                    建议阅读
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>内容作者</strong>
+                  </td>
+                  <td>
+                    写 <code>.md</code> / <code>.zeta</code> / <code>.zest.fsx</code> 页面，写 <code>_layouts</code> 布局，配置 <code>_config.toml</code>
+                  </td>
+                  <td>
+                    第 4、5、10、11 章
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>主题/样式作者</strong>
+                  </td>
+                  <td>
+                    用 <code>Zest.Markup</code> 的 F# DSL 与 <code>Zess</code> 写模板与样式表
+                  </td>
+                  <td>
+                    第 6、9、10 章
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>编译器维护者</strong>
+                  </td>
+                  <td>
+                    修改构建流水线、模板引擎、增量缓存，扩展 hook API
+                  </td>
+                  <td>
+                    第 1、3、7、8、12 章
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              本手册 <strong>不</strong> 面向：只想了解产品卖点的读者（见仓库根 <code>README.md</code> ）、Zeta/Nunjucks 语言的通用教程读者。
+            </p>
+            <h2 id="section-2">
+              2. 手册的用途
+            </h2>
+            <ol>
+              <li>
+                <strong>查接口</strong>
+                ：每个模块给出真实符号名、真实签名、真实文件与行号。
+              </li>
+              <li>
+                <strong>追链路</strong>
+                ：从 <code>zest build</code> 到写出 <code>_site/index.html</code> ，逐步标注调用点。
+              </li>
+              <li>
+                <strong>判边界</strong>
+                ：明确区分「构建主链路在用」「库可用但未接入主链路」「仅内部使用」三类模块。
+              </li>
+              <li>
+                <strong>防踩坑</strong>
+                ：每章末尾给出注意事项，全部来自代码中的实际行为（含 README 与实现不一致之处）。
+              </li>
+            </ol>
+            <h2 id="section-3">
+              3. 覆盖范围
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    覆盖
+                  </th>
+                  <th>
+                    不覆盖
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>src/Zest.Compiler</code>
+                    （F#，75 个编译单元）全部模块
+                  </td>
+                  <td>
+                    测试用例的逐条断言（只引用其作为行为证据）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>src/Zest.Markup</code>
+                    （F#，17 个编译单元）全部模块
+                  </td>
+                  <td>
+                    <code>.github/</code>
+                    CI 配置细节
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>src/Zest.Cli</code>
+                    （C#，命令层与运行时）全部模块
+                  </td>
+                  <td>
+                    第三方库（Markdig / Tomlyn / ImageSharp）内部实现
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    构建产物、缓存文件、hook 协议
+                  </td>
+                  <td>
+                    已发布的历史版本差异
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h2 id="section-4">
+              4. 拆分任务的可执行步骤
+            </h2>
+            <p>
+              「把整套系统拆成一本可维护的手册」本身就是一个任务。以下是实际执行的步骤，也是后续维护时应复用的流程。
+            </p>
+            <p>
+              <strong>Step 1 — 划定切分维度。</strong>
+              以「项目 → 目录 → 模块 → 符号」四级切分，而不是按功能随意切分。理由： <code>Zest.Compiler.fsproj</code> 的 <code>&lt;Compile Include&gt;</code> 顺序就是官方依赖顺序（F# 自上而下编译），可以零猜测地还原模块图。
+            </p>
+            <p>
+              <strong>Step 2 — 建立事实基线。</strong>
+            </p>
+            <ul>
+              <li>
+                读 <code>Directory.Build.props</code> 与 3 个 <code>src</code> 项目文件，确定目标框架、包引用、项目引用方向。
+              </li>
+              <li>
+                读 <code>.sln</code> 与 <code>tests/</code> ，确定验证入口。
+              </li>
+              <li>
+                记录 HEAD 短哈希，作为「手册描述的是哪一版代码」的锚点。
+              </li>
+            </ul>
+            <p>
+              <strong>Step 3 — 逐模块采集事实。</strong>
+              对每个模块采集四要素：
+            </p>
+            <ol>
+              <li>
+                职责（文件头注释 + 公开类型）；
+              </li>
+              <li>
+                接口（真实 <code>let</code> / <code>member</code> 签名与行号）；
+              </li>
+              <li>
+                依赖（ <code>open</code> 语句 + fsproj 顺序）；
+              </li>
+              <li>
+                调用点（ <code>grep</code> 出谁调用它，判断是否在主链路）。
+              </li>
+            </ol>
+            <p>
+              <strong>Step 4 — 串主链路。</strong>
+              从 <code>Program.Main</code> 出发，沿 <code>BuildCommand.Execute → BuildDriver → BuildRunner.execute → PagePipeline.processContent → LayoutChain.applyLayoutsBatched → Engine.Render</code> 走通一次构建，记录每个阶段的数据形态与文件位置。
+            </p>
+            <p>
+              <strong>Step 5 — 标注成熟度。</strong>
+              同一章节内必须区分：
+            </p>
+            <ul>
+              <li>
+                ✅ 构建主链路实际调用；
+              </li>
+              <li>
+                ⚠️ 已编译、可被脚本 <code>#r</code> 调用，但主链路未接入；
+              </li>
+              <li>
+                🔒 仅供内部使用（ <code>internal</code> / <code>private</code> ）。
+              </li>
+            </ul>
+            <p>
+              <strong>Step 6 — 按「五段式」撰写。</strong>
+              每个模块固定写：职责 → 关键接口 → 依赖关系 → 调用方式（附可运行示例）→ 注意事项。
+            </p>
+            <p>
+              <strong>Step 7 — 交叉校验。</strong>
+              抽查手册中的符号名与行号是否能 <code>grep</code> 命中；凡 <code>README.md</code> 与本手册冲突处，逐条列入手册的「对账」小节。
+            </p>
+            <p>
+              <strong>Step 8 — 维护规则。</strong>
+              改动下列任一项时，必须同步更新对应章节： <code>*.fsproj</code> / <code>*.csproj</code> 的编译顺序（第 1、12 章）、hook 注入的 F# 前导代码（第 7 章）、Zeta 标签/过滤器（第 5 章）、Zess 语法（第 6 章）、 <code>_config.toml</code> 键（第 11 章）。
+            </p>
+            <h2 id="section-5">
+              5. 章节索引
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    章
+                  </th>
+                  <th>
+                    文件
+                  </th>
+                  <th>
+                    内容
+                  </th>
+                  <th>
+                    主要代码位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    1
+                  </td>
+                  <td>
+                    <a href="/zest/01-architecture/">01-architecture.md</a>
+                  </td>
+                  <td>
+                    项目分层、编译顺序、依赖 DAG、模块成熟度总表、构建总览
+                  </td>
+                  <td>
+                    <code>src/*/*.fsproj</code>
+                    、 <code>Directory.Build.props</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    2
+                  </td>
+                  <td>
+                    <a href="/zest/02-cli/">02-cli.md</a>
+                  </td>
+                  <td>
+                    命令分发、选项解析、退出码、DevServer/Preview/Watcher/LiveReload/Logger/Starter
+                  </td>
+                  <td>
+                    <code>src/Zest.Cli/**</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    3
+                  </td>
+                  <td>
+                    <a href="/zest/03-build-pipeline/">03-build-pipeline.md</a>
+                  </td>
+                  <td>
+                    <code>BuildRunner</code>
+                    14 个阶段、内容管线、布局链、增量缓存、taxonomy/分页、资产
+                  </td>
+                  <td>
+                    <code>Zest.Compiler/Build/**</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    4
+                  </td>
+                  <td>
+                    <a href="/zest/04-content-model/">04-content-model.md</a>
+                  </td>
+                  <td>
+                    <code>SiteConfig</code>
+                    、文件类型、目录约定、front matter / <code>// @</code> 注解、permalink
+                  </td>
+                  <td>
+                    <code>Zest.Compiler/Model/**</code>
+                    、 <code>Build/FrontMatterParser.fs</code> 、 <code>Build/PermalinkRouter.fs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    5
+                  </td>
+                  <td>
+                    <a href="/zest/05-zeta/">05-zeta.md</a>
+                  </td>
+                  <td>
+                    Zeta 模板语法、变量模型、过滤器、Loader、错误类型
+                  </td>
+                  <td>
+                    <code>Zest.Compiler/Zeta/**</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    6
+                  </td>
+                  <td>
+                    <a href="/zest/06-zess/">06-zess.md</a>
+                  </td>
+                  <td>
+                    Zess 三种语法、编译管线、 <code>@use</code> 模块、内置函数、缓存
+                  </td>
+                  <td>
+                    <code>Zest.Compiler/Zess/**</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    7
+                  </td>
+                  <td>
+                    <a href="/zest/07-execution/">07-execution.md</a>
+                  </td>
+                  <td>
+                    FSI 会话、批量求值、 <code>PageStore</code> 、两个 hook 脚本、DSL 程序集隔离
+                  </td>
+                  <td>
+                    <code>Zest.Compiler/Execution/**</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    8
+                  </td>
+                  <td>
+                    <a href="/zest/08-rendering/">08-rendering.md</a>
+                  </td>
+                  <td>
+                    <code>HtmlNode</code>
+                    、Elements/Attributes/Modifiers、HtmlWriter、Markdown、PageBuilder 等
+                  </td>
+                  <td>
+                    <code>Zest.Compiler/Rendering/**</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    9
+                  </td>
+                  <td>
+                    <a href="/zest/09-markup-dsl/">09-markup-dsl.md</a>
+                  </td>
+                  <td>
+                    面向作者的 F# DSL：元素助手、 <code>Stylesheet</code> 、 <code>Collections</code> 、 <code>Seo</code> / <code>Feeds</code>
+                  </td>
+                  <td>
+                    <code>src/Zest.Markup/**</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    10
+                  </td>
+                  <td>
+                    <a href="/zest/10-authoring/">10-authoring.md</a>
+                  </td>
+                  <td>
+                    写作指南：页面脚本模板、布局、分页、taxonomy、hook 示例
+                  </td>
+                  <td>
+                    全部，含 <code>Zest.Cli/Starter/**</code> 真实样例
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    11
+                  </td>
+                  <td>
+                    <a href="/zest/11-configuration/">11-configuration.md</a>
+                  </td>
+                  <td>
+                    <code>_config.toml</code>
+                    全量键位参考与优先级
+                  </td>
+                  <td>
+                    <code>Zest.Cli/Config/ConfigLoader.cs</code>
+                    、 <code>Model/SiteConfig.fs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    12
+                  </td>
+                  <td>
+                    <a href="/zest/12-development/">12-development.md</a>
+                  </td>
+                  <td>
+                    构建/测试/打包、新增模块 checklist、故障排查
+                  </td>
+                  <td>
+                    <code>*.sln</code>
+                    、 <code>tests/**</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h2 id="readme">
+              6. README 与实现的对账
+            </h2>
+            <p>
+              以下是本次逐项核对时确认的漂移，手册一律按实现描述：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    主题
+                  </th>
+                  <th>
+                    仓库根 <code>README.md</code> 的说法
+                  </th>
+                  <th>
+                    代码实际行为
+                  </th>
+                  <th>
+                    证据
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    变量赋值标签
+                  </td>
+                  <td>
+                    <code>{% assign %}</code>
+                  </td>
+                  <td>
+                    只实现 <code>{% set %}</code> ； <code>assign</code> 无对应分支
+                  </td>
+                  <td>
+                    <code>Zeta/Renderer.fs</code>
+                    的标签分派表、 <code>Tokens.fs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    帮助文案来源
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    全部文案在 <code>.config/zest/help.toml</code> 内嵌资源中， <code>Program.cs</code> 不再硬编码
+                  </td>
+                  <td>
+                    <code>.config/zest/help.toml:1</code>
+                    、 <code>Zest.Cli/Zest.Cli.csproj</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    HTML 美化/压缩
+                  </td>
+                  <td>
+                    未提阶段
+                  </td>
+                  <td>
+                    明确 <strong>不是</strong> 构建阶段，只能由 <code>_finalize.fsx</code> 的 <code>rewriteFiles</code> / <code>formatHtml</code> / <code>minifyHtml</code> 完成
+                  </td>
+                  <td>
+                    <code>Build/BuildRunner.fs:260-265</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <del>
+                      <code>Rendering.Partials</code>
+                      / <code>Shortcodes</code> / <code>PageData</code> / <code>PagedResult</code>
+                    </del>
+                  </td>
+                  <td>
+                    未提
+                  </td>
+                  <td>
+                    <strong>已删除</strong>
+                    ：与 <code>PageStore.includePartial</code> 、Zeta <code>include</code> 、 <code>Collections.paginate</code> 、 <code>Context</code> 重复且无人调用
+                  </td>
+                  <td>
+                    文件与测试一并移除
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>page { }</code>
+                    计算表达式
+                  </td>
+                  <td>
+                    未提
+                  </td>
+                  <td>
+                    37 个 <code>[&lt;CustomOperation&gt;]</code> （ <code>MatchBuilder</code> 另有 1 个）。前导代码以 <code>let page = Zest.Compiler.Rendering.PageBuilder()</code> 暴露， <strong>站点脚本可用</strong> ，隐式 yield 的字符串按 HTML 原样输出
+                  </td>
+                  <td>
+                    <code>FsiRunner.fs:114/280</code>
+                    、 <code>Rendering/PageBuilder.fs:15-66</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>[build] parallel</code>
+                  </td>
+                  <td>
+                    未提
+                  </td>
+                  <td>
+                    已接线： <code>PagePipeline.parallelOptions</code> （ <code>:67</code> ）把 <code>false</code> 翻成 <code>MaxDegreeOfParallelism = 1</code>
+                  </td>
+                  <td>
+                    <code>Build/PagePipeline.fs:67</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>[site] permalink_format</code>
+                    / <code>[build] cache_busting</code>
+                  </td>
+                  <td>
+                    未提
+                  </td>
+                  <td>
+                    <strong>已删除</strong>
+                    ：曾解析进 <code>SiteConfig</code> 但无消费者；URL 用 front matter <code>permalink</code> ，指纹用 <code>_finalize.fsx</code> 的 <code>rewriteFiles</code>
+                  </td>
+                  <td>
+                    <code>Model/SiteConfig.fs</code>
+                    已无对应字段
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h2 id="section-6">
+              7. 阅读约定
+            </h2>
+            <ul>
+              <li>
+                路径均相对仓库根，例如 <code>src/Zest.Compiler/Build/BuildRunner.fs:38</code> 。
+              </li>
+              <li>
+                <code>→</code>
+                表示「调用 / 产出」。
+              </li>
+              <li>
+                模块状态标记：✅ 主链路、⚠️ 可调用未接入、🔒 内部。
+              </li>
+              <li>
+                代码块中的示例均取自仓库真实文件（标注出处），未标注的为等价改写。
+              </li>
+            </ul>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

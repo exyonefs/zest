@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 11 章 配置全表：_config.toml · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 11 章 配置全表：_config.toml">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/11-configuration/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/11-configuration/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="config.toml">
+              第 11 章 配置全表： <code>_config.toml</code>
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：部署/运维站点的人、排查&quot;为什么这个键没生效&quot;的人。 <strong>代码</strong> ： <code>src/Zest.Cli/Config/ConfigLoader.cs</code> （唯一的解析器）+ <code>src/Zest.Compiler/Model/SiteConfig.fs</code> （默认值、校验、派生属性）。 <strong>原则</strong> ： <code>SiteConfig</code> 是 <strong>唯一下游视图</strong> —— 引擎只认这个 record，不认 TOML。所以&quot;配置键是否生效&quot;等价于&quot; <code>SiteConfig</code> 的字段是否被读取&quot;。
+            </p>
+            <hr />
+            <h2 id="section">
+              11.1 加载流程与生效时机
+            </h2>
+            <pre><code>RootFinder 找到 _config.toml 所在目录（第 2 章）
+  → ConfigLoader.Load(path)                     // :36-82，按 (path, mtime) 缓存
+      → Parse(site, build, pagination, …)       // :101-141
+  → SiteConfigValidation.validate               // SiteConfig.fs:191-217，一次报全部错误
+  → SiteConfigValidation.normalize              // :224-227，能夹紧的就夹紧
+  → BuildRunner / DevServer 使用
+</code></pre>
+            <ul>
+              <li>
+                <strong>缓存键是文件路径 + 写入时间</strong>
+                （ <code>ConfigLoader.cs:60-82</code> ）：同一进程内改文件会重读； <code>ClearCache</code> （ <code>:308</code> ）供测试用。
+              </li>
+              <li>
+                <strong>校验失败的消息带键名</strong>
+                （如 <code>Config key [site] log_level 'warnn' is not one of: …</code> ），且 <strong>一次列出所有问题</strong> 而不是首个（ <code>SiteConfig.fs:177-182</code> 注释）。
+              </li>
+              <li>
+                <strong><code>[build] output</code>有边界校验</strong>
+                （ <code>ConfigLoader.cs:151-176</code> ）：必须解析到项目根之内，否则抛 <code>ConfigException</code> —— 因为 <code>zest clean</code> 会删这里。
+              </li>
+              <li>
+                CLI 参数 <strong>后置覆盖</strong> ： <code>-v</code> / <code>-q</code> 覆盖日志级别（ <code>BuildCommand.cs:62</code> ）， <code>serve --port</code> 覆盖 <code>dev_server_port</code> （ <code>ServeCommand.cs:41-43</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-1">
+              11.2 键总表
+            </h2>
+            <p>
+              「状态」列含义：✅ 生效；⚠️ 解析进 <code>SiteConfig</code> 但 <strong>没有任何消费点</strong> （写了也无效果）。
+            </p>
+            <h3 id="site">
+              <code>[site]</code>
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    类型
+                  </th>
+                  <th>
+                    默认（ <code>SiteConfig.fs:148-157</code> ）
+                  </th>
+                  <th>
+                    生效为
+                  </th>
+                  <th>
+                    状态
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>title</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;My Zest Site&quot;</code>
+                  </td>
+                  <td>
+                    <code>site.title</code>
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>url</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;http://localhost:8080&quot;</code>
+                  </td>
+                  <td>
+                    <code>site.base_url</code>
+                    （ <strong>末尾<code>/</code>被裁掉</strong> ， <code>ConfigLoader.cs:108</code> ）
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>description</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;A site built with Zest SSG&quot;</code>
+                  </td>
+                  <td>
+                    <code>site.description</code>
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>content_dir</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;&quot;</code>
+                    （自动：有 <code>content/</code> 用它，否则项目根， <code>SitePaths.fs:67-72</code> ）
+                  </td>
+                  <td>
+                    扫描起点
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>default_layout</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;default&quot;</code>
+                  </td>
+                  <td>
+                    未写 <code>layout</code> 的页面
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>dev_server_port</code>
+                  </td>
+                  <td>
+                    int
+                  </td>
+                  <td>
+                    <code>8080</code>
+                  </td>
+                  <td>
+                    <code>zest serve</code>
+                    端口
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>live_reload_port</code>
+                  </td>
+                  <td>
+                    int
+                  </td>
+                  <td>
+                    <code>35729</code>
+                  </td>
+                  <td>
+                    LiveReload WebSocket
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>version</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;1.0&quot;</code>
+                  </td>
+                  <td>
+                    <code>site.version</code>
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>author</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;&quot;</code>
+                  </td>
+                  <td>
+                    <code>site.author</code>
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>language</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;en&quot;</code>
+                  </td>
+                  <td>
+                    <code>site.language</code>
+                    ；i18n 查找前缀
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>log_level</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;Info&quot;</code>
+                  </td>
+                  <td>
+                    <code>LogWriter.Configure</code>
+                    ；合法值 <code>Debug</code> / <code>Info</code> / <code>Warn</code> / <code>Error</code> / <code>Off</code> ，大小写不敏感
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>log_to_file</code>
+                  </td>
+                  <td>
+                    bool
+                  </td>
+                  <td>
+                    <code>false</code>
+                  </td>
+                  <td>
+                    日志落盘
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>log_timestamps</code>
+                  </td>
+                  <td>
+                    bool
+                  </td>
+                  <td>
+                    <code>true</code>
+                  </td>
+                  <td>
+                    行首时间戳
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="build">
+              <code>[build]</code>
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    类型
+                  </th>
+                  <th>
+                    默认
+                  </th>
+                  <th>
+                    生效为
+                  </th>
+                  <th>
+                    状态
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>output</code>
+                  </td>
+                  <td>
+                    string
+                  </td>
+                  <td>
+                    <code>&quot;_site&quot;</code>
+                  </td>
+                  <td>
+                    输出根（必须落在项目内）
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>parallel</code>
+                  </td>
+                  <td>
+                    bool
+                  </td>
+                  <td>
+                    <code>true</code>
+                  </td>
+                  <td>
+                    <code>SiteConfig.EnableParallelBuild</code>
+                    → <code>PagePipeline.parallelOptions</code> （ <code>:67</code> ）， <code>false</code> 时各阶段 <code>MaxDegreeOfParallelism = 1</code>
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>incremental</code>
+                  </td>
+                  <td>
+                    bool
+                  </td>
+                  <td>
+                    <code>true</code>
+                  </td>
+                  <td>
+                    <code>BuildRunner.fs:94,213,258</code>
+                    、 <code>PagePipeline.fs:86</code>
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>finalize_on_error</code>
+                  </td>
+                  <td>
+                    bool
+                  </td>
+                  <td>
+                    <code>true</code>
+                  </td>
+                  <td>
+                    <code>BuildRunner.fs:274</code>
+                    （有错也跑 <code>_finalize</code> ）
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="pagination">
+              <code>[pagination]</code>
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    类型
+                  </th>
+                  <th>
+                    默认
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                  <th>
+                    状态
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>per_page</code>
+                  </td>
+                  <td>
+                    int
+                  </td>
+                  <td>
+                    <code>10</code>
+                    （ <code>SiteConfig.fs:171</code> ）
+                  </td>
+                  <td>
+                    分页窗口； <code>// @paginate N</code> 的 <strong>兜底值</strong> （ <code>PaginationGenerator.fs:289</code> ）
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="section-2">
+              根级数组（ <strong>不在任何表里</strong> ）
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    类型
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>include</code>
+                  </td>
+                  <td>
+                    string[]
+                  </td>
+                  <td>
+                    强制纳入， <strong>优先于</strong> 自动排除（ <code>SitePaths.fs:145</code> ）。想发布 <code>README.md</code> 或 <code>_foo.md</code> 时用
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>exclude</code>
+                  </td>
+                  <td>
+                    string[]
+                  </td>
+                  <td>
+                    强制排除（ <code>SitePaths.fs:147</code> ）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              匹配规则（ <code>SitePaths.fs:92-135</code> ）：
+            </p>
+            <ul>
+              <li>
+                <code>*</code>
+                只在 <strong>单个路径段</strong> 内匹配， <code>**</code> 跨段， <code>?</code> 单字符；
+              </li>
+              <li>
+                尾部 <code>/*</code> 自动视为 <code>/**</code> （&quot;这个目录及其全部内容&quot;）；
+              </li>
+              <li>
+                <strong>含<code>/</code>的模式匹配相对路径，不含的匹配文件名</strong>
+                （ <code>README.md</code> 会匹配任意目录下的 <code>README.md</code> ）；
+              </li>
+              <li>
+                匹配大小写不敏感（ <code>RegexOptions.IgnoreCase</code> ）；
+              </li>
+              <li>
+                都没命中时回落到默认规则：路径段以 <code>_</code> 或 <code>.</code> 开头的一律不发布（ <code>SitePaths.fs:78-86</code> ）。
+              </li>
+            </ul>
+            <h3 id="taxonomies">
+              <code>[[taxonomies]]</code>
+            </h3>
+            <pre><code class="language-toml">[[taxonomies]]
+name = &quot;tag&quot;          # front matter 里的键名
+plural = &quot;tags&quot;       # URL 段与目录名
+</code></pre>
+            <ul>
+              <li>
+                缺省值： <code>tag/tags</code> + <code>category/categories</code> （ <code>SiteConfig.fs:163</code> ）。
+              </li>
+              <li>
+                消费点： <code>TaxonomyGenerator.fs:229</code> （生成 <code>/&lt;plural&gt;/</code> 与 <code>/&lt;plural&gt;/&lt;term&gt;/</code> ）。
+              </li>
+              <li>
+                <strong>写了一个<code>[[taxonomies]]</code>数组就整体替换默认值</strong>
+                （ <code>ConfigLoader.cs:207-215</code> 用数组覆盖 <code>fallback</code> ），漏写 <code>category</code> 就不再生成分类页。
+              </li>
+              <li>
+                <code>name</code>
+                / <code>plural</code> 为空会进入校验错误（ <code>SiteConfig.fs:207-211</code> ）。
+              </li>
+            </ul>
+            <h3 id="menu.name">
+              <code>[menu.&lt;name&gt;]</code>
+            </h3>
+            <pre><code class="language-toml">[[menu.main]]
+label = &quot;Home&quot;
+url = &quot;/&quot;
+weight = 10
+</code></pre>
+            <ul>
+              <li>
+                解析为 <code>MenuItem(Label, Url, Weight)</code> ， <strong>按<code>weight</code>升序排好</strong> （ <code>ConfigLoader.cs:228-236</code> ）。
+              </li>
+              <li>
+                注入 globalData 为 <code>menu.&lt;name&gt;</code> ，值是一段 <strong>JSON 字符串</strong> （ <code>BuildRunner.fs:125-130</code> ，手工 <code>sprintf</code> 拼装），Zeta 侧会解析。
+              </li>
+              <li>
+                <code>label</code>
+                / <code>url</code> 缺失时分别回落 <code>&quot;&quot;</code> 与 <code>&quot;#&quot;</code> ； <code>weight</code> 非整数时按 <code>0</code> 。
+              </li>
+            </ul>
+            <h3 id="defaults">
+              <code>[[defaults]]</code>
+            </h3>
+            <pre><code class="language-toml">[[defaults]]
+path = &quot;posts/**&quot;
+[defaults.values]
+layout = &quot;post&quot;
+author = &quot;Zest Team&quot;
+</code></pre>
+            <ul>
+              <li>
+                <code>PageDefaults(Path, Map&lt;string,string&gt;)</code>
+                （ <code>ConfigLoader.cs:242-259</code> ）， <code>values</code> 全部按 <strong>string</strong> 读（数字/日期都是字符串）。
+              </li>
+              <li>
+                消费点： <code>PageEvaluator.fs:20-27</code> ， <strong>第一个匹配的模式生效</strong> （不是合并多个）。
+              </li>
+              <li>
+                <code>path</code>
+                为空会进入校验错误。
+              </li>
+            </ul>
+            <h3 id="params">
+              <code>[params]</code>
+            </h3>
+            <pre><code class="language-toml">[params]
+tagline = &quot;static, but F#&quot;
+[params.colors]
+accent = &quot;#2f6f4e&quot;
+</code></pre>
+            <ul>
+              <li>
+                递归转成原生 .NET 类型（ <code>TomlToNative</code> ， <code>ConfigLoader.cs:284-302</code> ），模板里可 <code>site.params.colors.accent</code> 。
+              </li>
+              <li>
+                优先级（ <code>BuildRunner.fs:133-139</code> 注释）： <code>_data/params.toml</code> &lt; <code>_config.toml [params]</code> （深度合并，子表只覆盖同名键）。
+              </li>
+              <li>
+                同时写入 <code>params</code> （对象）与 <code>params.&lt;key&gt;</code> （扁平）两种形式（ <code>:160-175</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="starter_config.toml">
+              11.3 Starter 的 <code>_config.toml</code>
+            </h2>
+            <pre><code class="language-toml">[site]
+title = &quot;Zest Starter&quot;
+description = &quot;A minimal, readable Zest site.&quot;
+url = &quot;https://example.com&quot;     # 末尾 / 会被裁掉；模板用 site.base_url
+language = &quot;en&quot;
+</code></pre>
+            <p>
+              要点：
+            </p>
+            <ul>
+              <li>
+                只写 <strong>想改的</strong> 键，其余走默认（ <code>ConfigLoader</code> 的 <code>Str/Int/Bool</code> 全部带 fallback）。
+              </li>
+              <li>
+                <code>url</code>
+                决定所有绝对链接（feed/sitemap/OG/ <code>{{ site.base_url }}{{ page.url }}</code> ），部署前必须改。
+              </li>
+              <li>
+                <code>include</code>
+                / <code>exclude</code> 若要用， <strong>写在文件根级</strong> ，不是 <code>[build]</code> 里（第 4 章已强调过一次，这里再强调：写在 <code>[build]</code> 下会被静默忽略）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-3">
+              11.4 校验规则清单
+            </h2>
+            <p>
+              <code>SiteConfigValidation.validate</code>
+              （ <code>SiteConfig.fs:191-217</code> ）会报的错误：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    条件
+                  </th>
+                  <th>
+                    消息要点
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>log_level</code>
+                    不在 <code>LogLevel.names</code> 里
+                  </td>
+                  <td>
+                    列出全部合法值
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>dev_server_port</code>
+                    / <code>live_reload_port</code> 不在 1–65535
+                  </td>
+                  <td>
+                    报实际值
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>[pagination] per_page &lt; 1</code>
+                  </td>
+                  <td>
+                    报实际值
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>[build] output</code>
+                    为空
+                  </td>
+                  <td>
+                    不允许空（另有路径逃逸检查， <code>ConfigLoader.cs:151-176</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>[[taxonomies]]</code>
+                    的 <code>name</code> / <code>plural</code> 为空
+                  </td>
+                  <td>
+                    会生成空 URL 段
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>[[defaults]] path</code>
+                    为空
+                  </td>
+                  <td>
+                    模式无意义
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>normalize</code>
+              （ <code>:219-222</code> ）只做一件事： <code>PaginationPerPage = max 1</code> （能被安全夹紧的才夹紧，报错项保持原样）。
+            </p>
+            <hr />
+            <h2 id="cli">
+              11.5 环境变量与 CLI 覆盖
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    手段
+                  </th>
+                  <th>
+                    覆盖什么
+                  </th>
+                  <th>
+                    位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>zest build -v</code>
+                    / <code>-q</code>
+                  </td>
+                  <td>
+                    日志级别（ <code>Verbose</code> / <code>Quiet</code> ）
+                  </td>
+                  <td>
+                    <code>BuildCommand.cs:62</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest serve --port N</code>
+                  </td>
+                  <td>
+                    <code>dev_server_port</code>
+                  </td>
+                  <td>
+                    <code>ServeCommand.cs:41-43</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>_prebuild.fsx</code>
+                    的 <code>addGlobal</code>
+                  </td>
+                  <td>
+                    任何 <code>site.*</code> / 自定义键（ <strong>运行时</strong> ，不改 config）
+                  </td>
+                  <td>
+                    <code>PrebuildScript.fs:78</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>ZEST_CONFIG</code>
+                    等环境变量
+                  </td>
+                  <td>
+                    <strong>不存在</strong>
+                    —— 配置只有 <code>_config.toml</code> 一处
+                  </td>
+                  <td>
+                    <code>RootFinder</code>
+                    （第 2 章）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              hook 脚本里可以用 <code>loadEnv</code> （ <code>ScriptHost.fs:271</code> ）读环境变量，但那是脚本层的事，不进 <code>SiteConfig</code> 。
+            </p>
+            <hr />
+            <h2 id="section-4">
+              11.6 注意事项（常见坑）
+            </h2>
+            <ol>
+              <li>
+                <strong><code>include</code>/<code>exclude</code>写在<code>[build]</code>下会被忽略</strong>
+                ：解析器只从 <strong>根级</strong> 读（ <code>ConfigLoader.cs:136-137</code> ）。
+              </li>
+              <li>
+                <strong><code>permalink_format</code>与<code>cache_busting</code>已从<code>SiteConfig</code>删除</strong>
+                ：两个键都曾被解析、校验，却没有任何消费者，属于&quot;写了以为生效&quot;的死配置。现在它们不再存在于记录类型里， <code>_config.toml</code> 里残留会被静默忽略（加载器不校验未知键）。改 URL 结构请用 front matter 的 <code>permalink</code> ；破缓存请在 <code>_finalize.fsx</code> 里用 <code>rewriteFiles</code> 自行加 <code>?v=…</code> 。
+              </li>
+              <li>
+                <strong><code>parallel = false</code>是真的串行</strong>
+                ： <code>PagePipeline.parallelOptions</code> （ <code>:67</code> ）把它翻成 <code>MaxDegreeOfParallelism = 1</code> 交给每个 <code>Parallel.ForEach</code> ；默认 <code>true</code> 用调度器的上限。写 <code>false</code> 会明显变慢，不是空操作。
+              </li>
+              <li>
+                <strong><code>[site] url</code>的尾斜杠被裁掉</strong>
+                ：模板里拼 <code>{{ site.base_url }}/x</code> 才对；拼 <code>{{ site.base_url }}/x</code> 之外的写法（如指望它自带 <code>/</code> ）会出错。
+              </li>
+              <li>
+                <strong><code>[[taxonomies]]</code>是整体替换</strong>
+                ：加一条 <code>[[taxonomies]]</code> 就会丢掉默认的 tag/category（如果只写了一条）。
+              </li>
+              <li>
+                <strong><code>[[defaults]]</code>只取第一个匹配</strong>
+                ：多个模式重叠时，写在前面的赢；顺序有意义。
+              </li>
+              <li>
+                <strong><code>[params]</code>的值类型会被 TOML 决定</strong>
+                ： <code>accent = 100</code> 是 <code>long</code> ， <code>accent = &quot;100&quot;</code> 是 <code>string</code> ，模板里比较时要一致。
+              </li>
+              <li>
+                <strong><code>[build] output</code>不能指向项目外</strong>
+                ： <code>../dist</code> 会抛 <code>ConfigException</code> （ <code>ConfigLoader.cs:151-176</code> ）。要发布到外部目录，请用 CI 脚本搬。
+              </li>
+              <li>
+                <strong>配置改动不需要重启<code>zest serve</code></strong>
+                ： <code>ConfigLoader</code> 按 mtime 重读；但 <code>SiteConfig</code> 在 <strong>每次构建开始时</strong> 取一次，所以改了配置下一次增量构建才生效。
+              </li>
+              <li>
+                <strong><code>log_level</code>只认 5 个值</strong>
+                ： <code>Debug</code> / <code>Info</code> / <code>Warn</code> / <code>Error</code> / <code>Off</code> （ <code>SiteConfig.fs:59</code> ），解析 <strong>大小写不敏感</strong> （ <code>:63</code> ）。写别的（如 <code>verbose</code> 、 <code>warning</code> ）会让校验失败并终止构建 —— 因为 <code>ParsedLogLevel</code> 为 <code>None</code> 就是错误项，不会静默回落。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

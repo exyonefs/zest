@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 4 章 内容模型：目录、元数据与路由 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 4 章 内容模型：目录、元数据与路由">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/04-content-model/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/04-content-model/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="section">
+              第 4 章 内容模型：目录、元数据与路由
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：内容作者（4.1-4.5）、维护者（4.6-4.9）。 <strong>代码</strong> ： <code>src/Zest.Compiler/Model/**</code> 、 <code>Build/FrontMatterParser.fs</code> 、 <code>Build/PermalinkRouter.fs</code> 、 <code>Execution/PageEvaluator.fs</code> 。
+            </p>
+            <p>
+              本章定义&quot;什么文件会变成一个页面、页面叫什么、放在哪、元数据从哪来&quot;。这是全系统最稳定的一层——改它等于改站点契约。
+            </p>
+            <hr />
+            <h2 id="section-1">
+              4.1 目录约定
+            </h2>
+            <p>
+              目录名 <strong>写死</strong> 在 <code>SiteDirectories</code> （ <code>Model/SitePaths.fs:19-37</code> ），不通过配置改名：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    常量
+                  </th>
+                  <th>
+                    值
+                  </th>
+                  <th>
+                    用途
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>Content</code>
+                  </td>
+                  <td>
+                    <code>content</code>
+                  </td>
+                  <td>
+                    内容页； <strong>不存在时自动回退到项目根</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Layouts</code>
+                  </td>
+                  <td>
+                    <code>_layouts</code>
+                  </td>
+                  <td>
+                    布局（可递归子目录）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Includes</code>
+                  </td>
+                  <td>
+                    <code>_includes</code>
+                  </td>
+                  <td>
+                    包含片段（可递归子目录，按 <strong>裸文件名</strong> 索引）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Data</code>
+                  </td>
+                  <td>
+                    <code>_data</code>
+                  </td>
+                  <td>
+                    全局数据 <code>.toml</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Assets</code>
+                  </td>
+                  <td>
+                    <code>assets</code>
+                  </td>
+                  <td>
+                    静态资产，原样复制到 <code>&lt;output&gt;/assets</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Locales</code>
+                  </td>
+                  <td>
+                    <code>_locales</code>
+                  </td>
+                  <td>
+                    i18n 字符串表（ <code>.toml</code> / <code>.json</code> ）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              根目录下只有 <strong>3 个</strong> 保留文件名（ <code>Model/FileTypes.fs:188</code> ）：
+            </p>
+            <pre><code>_config.toml     配置（声明式）
+_prebuild.fsx    构建前脚本（动态：全局变量、过滤器、函数）
+_finalize.fsx    构建后脚本（动态：美化/压缩/校验/索引）
+</code></pre>
+            <p>
+              它们永不参与发现、求值或路由（ <code>FileTypes.isReservedFile</code> ， <code>:209</code> ）。 <strong>没有其他保留名，也没有兼容别名</strong> （源码注释 <code>:187</code> ）。
+            </p>
+            <h3 id="section-2">
+              排除规则（内容发现）
+            </h3>
+            <p>
+              <code>SitePaths.isExcluded</code>
+              （ <code>Model/SitePaths.fs:78</code> ）+ <code>isExcludedWithConfig</code> （ <code>:120</code> ）：
+            </p>
+            <ol>
+              <li>
+                保留文件名 → 排除；
+              </li>
+              <li>
+                相对 <code>contentDir</code> 的任一路径段以 <code>_</code> 或 <code>.</code> 开头 → 排除（ <code>_drafts/</code> 、 <code>.well-known</code> 内的内容文件）；
+              </li>
+              <li>
+                <strong>根级</strong>
+                <code>include</code>
+                / <code>exclude</code> 数组（注意：不在 <code>[build]</code> 表里，见 <code>ConfigLoader.cs:136-137</code> ）的 glob 再叠加。glob 语义（ <code>:92-105</code> ）： <code>*</code> 单段、 <code>**</code> 跨段、 <code>?</code> 单字符，尾部 <code>/*</code> 等价 <code>/**</code> 。
+              </li>
+            </ol>
+            <blockquote>
+              <p>
+                注意： <code>include</code> 能 <strong>覆盖</strong> 下划线/点前缀规则，但 <strong>不能</strong> 覆盖保留文件名。
+              </p>
+            </blockquote>
+            <h3 id="section-3">
+              内容目录回退
+            </h3>
+            <pre><code class="language-fsharp">// SitePaths.fs:67
+let resolveContentDir root config =
+    if String.IsNullOrWhiteSpace config.ContentDir then
+        if Directory.Exists (Path.Combine(root, &quot;content&quot;)) then &lt;root&gt;/content
+        else root                                     // ← 无 content/ 时整个根是内容目录
+    else resolvePath root config.ContentDir
+</code></pre>
+            <p>
+              这意味着 <strong>没有<code>content/</code>的项目，根目录下的<code>.md</code>全部会变成页面</strong> ，只有 <code>_</code> / <code>.</code> 前缀与保留名能挡住它们。
+            </p>
+            <hr />
+            <h2 id="section-4">
+              4.2 文件类型与处理通道
+            </h2>
+            <p>
+              权威清单在 <code>Model/FileTypes.fs</code> ，所有模块都必须引用这些常量而不是字面量（文件头注释 <code>:7-13</code> ）。
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    扩展名
+                  </th>
+                  <th>
+                    常量
+                  </th>
+                  <th>
+                    通道
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>.zest.fsx</code>
+                  </td>
+                  <td>
+                    <code>ZestScript</code>
+                  </td>
+                  <td>
+                    Zest Page → FSI 求值 → 套布局
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.fsx</code>
+                  </td>
+                  <td>
+                    <code>FSharpScript</code>
+                  </td>
+                  <td>
+                    <strong>不路由</strong>
+                    ，仅可作 <code>_layouts/x.fsx</code> 或辅助脚本
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.md</code>
+                    / <code>.markdown</code>
+                  </td>
+                  <td>
+                    <code>Markdown</code>
+                    / <code>MarkdownLong</code>
+                  </td>
+                  <td>
+                    Markdown
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.zeta</code>
+                    / <code>.njk</code>
+                  </td>
+                  <td>
+                    <code>Zeta</code>
+                    / <code>Nunjucks</code>
+                  </td>
+                  <td>
+                    Zeta 模板
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.html</code>
+                    / <code>.htm</code>
+                  </td>
+                  <td>
+                    <code>Html</code>
+                    / <code>HtmlLong</code>
+                  </td>
+                  <td>
+                    原生通道：含 <code>{{</code> / <code>{%</code> 才渲染，否则原样复制
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.zess</code>
+                  </td>
+                  <td>
+                    <code>Zess</code>
+                  </td>
+                  <td>
+                    资产，编译为同名 <code>.css</code> ； <code>_</code> 前缀为 partial 不产物
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.css</code>
+                    / <code>.js</code> / 图片
+                  </td>
+                  <td>
+                    <code>Css</code>
+                    / <code>JavaScript</code> / <code>Png</code> …
+                  </td>
+                  <td>
+                    资产，原样复制
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              聚合集合： <code>ZetaFamily = [Html; Zeta; Nunjucks]</code> （ <code>:121</code> ，也是 <code>{% extends &quot;base&quot; %}</code> 的扩展名查找顺序）、 <code>Content</code> （ <code>:128</code> ）、 <code>Assets</code> （ <code>:133</code> ）。
+            </p>
+            <blockquote>
+              <p>
+                <strong><code>page.fsx</code>永远不会成为页面</strong>
+                （ <code>isZestPage</code> 用整名后缀匹配， <code>:196-198</code> ）。这是刻意的，方便把辅助脚本放在页面旁边。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="contentmeta">
+              4.3 <code>ContentMeta</code> ：元数据的扁平记录
+            </h2>
+            <p>
+              <code>Model/ContentMeta.fs:8</code>
+              定义了唯一的元数据结构。 <strong>所有三种 header 格式都归一化到它</strong> ，未知键进 <code>Extra</code> （保留原始 TOML 类型，可被模板遍历）。
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    字段
+                  </th>
+                  <th>
+                    类型
+                  </th>
+                  <th>
+                    来源键
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>Layout</code>
+                  </td>
+                  <td>
+                    <code>string option</code>
+                  </td>
+                  <td>
+                    <code>layout</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Title</code>
+                  </td>
+                  <td>
+                    <code>string option</code>
+                  </td>
+                  <td>
+                    <code>title</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Permalink</code>
+                  </td>
+                  <td>
+                    <code>string option</code>
+                  </td>
+                  <td>
+                    <code>permalink</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Description</code>
+                  </td>
+                  <td>
+                    <code>string option</code>
+                  </td>
+                  <td>
+                    <code>description</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Date</code>
+                    / <code>Updated</code>
+                  </td>
+                  <td>
+                    <code>DateTime option</code>
+                  </td>
+                  <td>
+                    <code>date</code>
+                    / <code>updated</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Tags</code>
+                  </td>
+                  <td>
+                    <code>string list</code>
+                  </td>
+                  <td>
+                    <code>tags</code>
+                    、 <code>tag</code> （可多次累加）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Categories</code>
+                  </td>
+                  <td>
+                    <code>string list</code>
+                  </td>
+                  <td>
+                    <code>categories</code>
+                    、 <code>category</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Draft</code>
+                  </td>
+                  <td>
+                    <code>bool</code>
+                  </td>
+                  <td>
+                    <code>draft</code>
+                    （ <code>true</code> / <code>yes</code> / <code>1</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Author</code>
+                  </td>
+                  <td>
+                    <code>string option</code>
+                  </td>
+                  <td>
+                    <code>author</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Weight</code>
+                  </td>
+                  <td>
+                    <code>int option</code>
+                  </td>
+                  <td>
+                    <code>weight</code>
+                    、 <code>order</code> （小值在前）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Template</code>
+                  </td>
+                  <td>
+                    <code>string option</code>
+                  </td>
+                  <td>
+                    <code>template</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Collection</code>
+                  </td>
+                  <td>
+                    <code>string option</code>
+                  </td>
+                  <td>
+                    <code>collection</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Extra</code>
+                  </td>
+                  <td>
+                    <code>Map&lt;string, obj&gt;</code>
+                  </td>
+                  <td>
+                    其余全部键
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>knownKeys</code>
+              白名单见 <code>FrontMatterParser.fs:38-45</code> 。
+            </p>
+            <hr />
+            <h2 id="header">
+              4.4 三种 header 格式
+            </h2>
+            <p>
+              <code>FrontMatterParser</code>
+              （ <code>Build/FrontMatterParser.fs</code> ）同时支持三种，且 <strong>只认文件头</strong> （第一个真实行不是 <code>+++</code> 就不会去正文里找分隔符， <code>:117-129</code> ）：
+            </p>
+            <h3 id="toml-front-matter">
+              ① TOML front matter（主格式）
+            </h3>
+            <pre><code class="language-markdown">+++
+title = &quot;Hello&quot;
+date = 2026-01-02T03:04:05Z
+tags = [&quot;fsharp&quot;, &quot;ssg&quot;]
+draft = false
+[extra]
+gallery = [&quot;a.png&quot;, &quot;b.png&quot;]
++++
+正文从这里开始
+</code></pre>
+            <ul>
+              <li>
+                支持 local-date / local-datetime / offset-datetime、内联表、数组、 <code>[section]</code> 。
+              </li>
+              <li>
+                <code>+++</code>
+                块解析失败时 <strong>降级为普通内容</strong> 而不是报错（文件头不变量 <code>:10-11</code> ）。
+              </li>
+            </ul>
+            <h3 id="f.zest.fsx.fsx">
+              ② F# 注释头（ <code>.zest.fsx</code> 、 <code>.fsx</code> 布局用）
+            </h3>
+            <pre><code class="language-fsharp">/// @title Hello
+/// @layout default
+/// @tags fsharp, ssg
+</code></pre>
+            <h3 id="html.html.zeta">
+              ③ HTML 注释头（ <code>.html</code> / <code>.zeta</code> 用）
+            </h3>
+            <pre><code class="language-html">&lt;!-- @title Hello --&gt;
+&lt;!-- @layout default --&gt;
+</code></pre>
+            <p>
+              三种格式的取值规则统一（ <code>applyPair</code> ， <code>:50-97</code> ）：
+            </p>
+            <ul>
+              <li>
+                值两端的引号会被剥掉；
+              </li>
+              <li>
+                标签/分类按 <code>[,;\s]+</code> 分割， <code>[&quot;a&quot;, &quot;b&quot;]</code> 、 <code>a, b</code> 、 <code>a b</code> 等价（ <code>:48</code> 、 <code>:65-83</code> ）；
+              </li>
+              <li>
+                日期解析失败 <strong>静默忽略</strong> （保留 <code>None</code> ），不报错。
+              </li>
+            </ul>
+            <blockquote>
+              <p>
+                单行 <code>@key value</code> 支持多行续写：写 <code>/// @key</code> （值为空）后，后续行会作为值继续拼接。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="zest.fsx">
+              4.5 <code>.zest.fsx</code> 的 <code>// @</code> 注解
+            </h2>
+            <p>
+              页面脚本用 <strong>单斜杠</strong> <code>// @key value</code> （HTML/TOML 头不适用）：
+            </p>
+            <pre><code class="language-fsharp">// @title Zest 入门
+// @layout default
+// @tags fsharp, ssg
+// @paginate 5
+</code></pre>
+            <ul>
+              <li>
+                注解行在编译前由 <code>PageEvaluator.extractAnnotations</code> / <code>FsiRunner.stripHeaderLines</code> 剥离， <strong>不会进入 F# 编译器</strong> 。
+              </li>
+              <li>
+                <code>@paginate</code>
+                是分页专用键：命中的文件不进入普通求值，而交给 <code>PaginationGenerator</code> （ <code>PagePipeline.fs:238-242</code> ）。
+              </li>
+              <li>
+                <code>@paginate</code>
+                之外的所有注解都会出现在 <code>ContentPage.Data</code> 里，模板可读 <code>page.&lt;key&gt;</code> 。
+              </li>
+            </ul>
+            <p>
+              元数据抽取入口：
+            </p>
+            <pre><code class="language-fsharp">PageEvaluator.extractMetaWithText : string -&gt; SiteConfig -&gt; string -&gt; ContentPage option   // :164
+</code></pre>
+            <p>
+              它同时完成：header 解析 → <code>[defaults]</code> 合并 → 路由计算 → <code>ContentPage</code> 构造（草稿返回 <code>Some</code> 但 <code>Draft=true</code> ，由管线过滤）。
+            </p>
+            <hr />
+            <h2 id="section-5">
+              4.6 路由规则
+            </h2>
+            <p>
+              <code>PermalinkRouter</code>
+              （ <code>Build/PermalinkRouter.fs</code> ）是 <strong>纯函数</strong> ：相同输入永远得到相同的 <code>(url, outputPath)</code> （文件头 <code>:3-5</code> ）。
+            </p>
+            <h3 id="permalink">
+              显式 <code>permalink</code>
+            </h3>
+            <pre><code class="language-fsharp">PermalinkRouter.computePermalink permalink : string * string   // (url, outputPath)   :62
+</code></pre>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    输入
+                  </th>
+                  <th>
+                    URL
+                  </th>
+                  <th>
+                    输出路径
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>&quot;/about/&quot;</code>
+                  </td>
+                  <td>
+                    <code>/about/</code>
+                  </td>
+                  <td>
+                    <code>about/index.html</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>&quot;/feed.xml&quot;</code>
+                  </td>
+                  <td>
+                    <code>/feed.xml</code>
+                  </td>
+                  <td>
+                    <code>feed.xml</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>&quot;&quot;</code>
+                    / <code>&quot;/&quot;</code>
+                  </td>
+                  <td>
+                    <code>/</code>
+                  </td>
+                  <td>
+                    <code>index.html</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              安全约束（ <code>:41-53</code> ）：含 <code>.</code> 、 <code>..</code> 段或控制字符 → 抛 <code>ArgumentException</code> ，消息里带原始 permalink。 <strong>这是作者输入直接落到磁盘路径的唯一入口，不能放宽。</strong>
+            </p>
+            <h3 id="section-6">
+              默认路由
+            </h3>
+            <pre><code class="language-fsharp">PermalinkRouter.defaultRoute relPath slug : string * string   // :84
+</code></pre>
+            <ul>
+              <li>
+                文件名 stem 为 <code>index</code> 或 <code>default</code> （不区分大小写）→ 映射到所在目录： <code>posts/index.md</code> → <code>/posts/</code> 、 <code>posts/index.html</code> 。
+              </li>
+              <li>
+                其他 → 每 slug 一个目录： <code>posts/hello.md</code> → <code>/posts/hello/</code> + <code>posts/hello/index.html</code> 。
+              </li>
+              <li>
+                目录段统一经 <code>SitePaths.normalizeOutputRel</code> ，URL 与磁盘路径 <strong>共用同一个目录字符串</strong> ，避免两者不一致（注释 <code>:86-87</code> ）。
+              </li>
+            </ul>
+            <h3 id="slug">
+              slug 规则
+            </h3>
+            <p>
+              <code>PermalinkRouter.slugify</code>
+              （ <code>:32</code> ） <strong>委托</strong> 给 <code>Zest.Compiler.Primitives.SlugFormatter.slugify</code> ，保证 DSL 侧与路由侧不会漂移。slug 只含 Unicode 单词字符与单连字符。
+            </p>
+            <h3 id="site-permalink_format">
+              <code>[site] permalink_format</code>
+              已移除
+            </h3>
+            <p>
+              曾经有一个 <code>PermalinkFormat</code> 字段（默认 <code>/:slug/</code> ）： <code>ConfigLoader</code> 会读、 <code>SiteConfigValidation.validate</code> 会校验非空，但 <strong>路由代码从未读取它</strong> （ <code>PermalinkRouter</code> 只有 <code>computePermalink</code> 与 <code>defaultRoute</code> 两条路径），是典型的&quot;配置看起来生效但实际不生效&quot;。
+现在该字段与 <code>[build] cache_busting</code> 一并删除。 <code>_config.toml</code> 里若还留着这两个键会被 <strong>静默忽略</strong> （ <code>ConfigLoader</code> 不校验未知键），不会导致构建失败。
+→ 自定义 URL 请用 front matter <code>permalink</code> 。
+            </p>
+            <hr />
+            <h2 id="section-7">
+              4.7 草稿、排序与日期
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    行为
+                  </th>
+                  <th>
+                    位置
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    草稿排除
+                  </td>
+                  <td>
+                    <code>PagePipeline.fs:238</code>
+                  </td>
+                  <td>
+                    <code>page.Draft</code>
+                    为真时 <strong>连集合 API 里都不出现</strong> （在第一遍元数据阶段就被过滤）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    排序权重
+                  </td>
+                  <td>
+                    <code>ContentMeta.Weight</code>
+                  </td>
+                  <td>
+                    <code>weight</code>
+                    / <code>order</code> 越小越靠前；集合视图按此排序
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>updated</code>
+                  </td>
+                  <td>
+                    <code>ContentMeta.Updated</code>
+                  </td>
+                  <td>
+                    布局里可用 <code>page.updated</code> （ <code>yyyy-MM-dd</code> 字符串）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    日期解析
+                  </td>
+                  <td>
+                    <code>FrontMatterParser.applyPair</code>
+                  </td>
+                  <td>
+                    <code>DateTime.TryParse</code>
+                    ，失败保留 <code>None</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <blockquote>
+              <p>
+                没有 &quot;future dated&quot; 过滤： <code>date</code> 在未来的文章 <strong>仍会</strong> 参与构建。若需要&quot;定时发布&quot;，请在 <code>_finalize.fsx</code> 里自行处理。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="contentpage">
+              4.8 <code>ContentPage</code> ：管线的中间表示
+            </h2>
+            <p>
+              <code>Model/ContentPage.fs:39</code>
+              是页面在管线内的唯一形态，Markdown 与 F# 两条来源都产出它。
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    字段
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>Url</code>
+                    / <code>OutputPath</code>
+                  </td>
+                  <td>
+                    由 <code>PermalinkRouter</code> 产出； <code>OutputPath</code> <strong>永远用正斜杠</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Layout</code>
+                  </td>
+                  <td>
+                    布局名（无扩展名）； <code>None</code> 时用 <code>config.DefaultLayout</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Content</code>
+                  </td>
+                  <td>
+                    内层 HTML（尚未套布局）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>ContentNodes</code>
+                  </td>
+                  <td>
+                    <code>HtmlNode list</code>
+                    ，DSL 结构化路径使用（F# 页面构建时可填）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Data</code>
+                  </td>
+                  <td>
+                    <code>IReadOnlyDictionary&lt;string, obj&gt;</code>
+                    ， <strong>只读是刻意的</strong> ：页面会被并行渲染，可变字典会造成跨页状态泄漏（注释 <code>:59-63</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Tags</code>
+                    / <code>Categories</code>
+                  </td>
+                  <td>
+                    分开保存，分类不会进入 tag 归档
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Slug</code>
+                    / <code>SourcePath</code>
+                  </td>
+                  <td>
+                    缓存与依赖登记的主键
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              同一文件里还定义了 <code>HtmlNode</code> （ <code>:24</code> ）： <code>Text</code> / <code>Element(tag, attrs, children)</code> / <code>Fragment</code> / <code>Raw</code> / <code>Conditional</code> 。 <strong>这是<code>Rendering</code>层的树模型，不是作者 DSL 的输出</strong> （作者 DSL 输出字符串，见第 9 章）。
+            </p>
+            <hr />
+            <h2 id="section-8">
+              4.9 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong><code>_</code>前缀不只影响资产</strong>
+                ：内容目录里任何 <code>_</code> 或 <code>.</code> 开头的路径段都会被排除； <code>_includes</code> 内的文件按裸文件名索引，重名只保留排序靠前的一个并打 <code>WARN</code> 。
+              </li>
+              <li>
+                <strong><code>+++</code>必须是文件第一个非空行</strong>
+                ，否则整块被当正文（ <code>FrontMatterParser.fs:117-129</code> ）。
+              </li>
+              <li>
+                <strong><code>permalink</code>不接受相对段</strong>
+                ； <code>../</code> 会直接抛异常而不是被规范化。
+              </li>
+              <li>
+                <strong><code>permalink_format</code>已移除</strong>
+                （4.6），自定义 URL 只能用 front matter <code>permalink</code> 。
+              </li>
+              <li>
+                <strong><code>ContentPage.Data</code>不可写</strong>
+                ；要附加数据请构造新的只读字典。
+              </li>
+              <li>
+                <strong><code>.zest.fsx</code>的注解用<code>//</code>，<code>.zeta</code>/<code>.html</code>用<code>&lt;!-- --&gt;</code>，<code>.md</code>用<code>+++</code></strong>
+                ——混用不会报错，只会&quot;元数据消失&quot;。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

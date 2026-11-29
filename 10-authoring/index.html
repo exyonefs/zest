@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 10 章 写作指南：页面、布局、分页与 hook · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 10 章 写作指南：页面、布局、分页与 hook">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/10-authoring/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/10-authoring/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="hook">
+              第 10 章 写作指南：页面、布局、分页与 hook
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：内容作者、主题作者、维护 Starter 的人。 <strong>代码</strong> ：以 <code>src/Zest.Cli/Starter/**</code> 的真实文件为范例；行为定义在第 3/4/7/9 章。 <strong>读法</strong> ：本章的每个示例都是 <code>zest init</code> 复制出来的原始文件，不带改写。想抄就抄。
+            </p>
+            <hr />
+            <h2 id="section">
+              10.1 一个站点的骨架
+            </h2>
+            <p>
+              <code>zest init</code>
+              从 <code>Zest.Cli/Starter/</code> 逐文件复制（ <code>Zest.Cli.csproj</code> 用 <code>EmbeddedResource</code> / <code>None</code> 声明，见 12 章）。骨架长这样：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    路径
+                  </th>
+                  <th>
+                    角色
+                  </th>
+                  <th>
+                    是否发布
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>_config.toml</code>
+                  </td>
+                  <td>
+                    站点配置， <code>[site]</code> / <code>[pagination]</code>
+                  </td>
+                  <td>
+                    否
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>content/**</code>
+                  </td>
+                  <td>
+                    内容源： <code>.md</code> / <code>.zeta</code> / <code>.zest.fsx</code>
+                  </td>
+                  <td>
+                    否
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>_layouts/*.zeta</code>
+                  </td>
+                  <td>
+                    页面框架，可 <code>extends</code> 另一个布局
+                  </td>
+                  <td>
+                    否
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>_includes/*.zeta</code>
+                  </td>
+                  <td>
+                    叶子组件，被布局或页面 <code>include</code>
+                  </td>
+                  <td>
+                    否
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>_data/**</code>
+                    （可选）
+                  </td>
+                  <td>
+                    全局数据， <code>GlobalData.loadGlobalData</code> 读入
+                  </td>
+                  <td>
+                    否
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>assets/**</code>
+                  </td>
+                  <td>
+                    原样复制； <code>.zess</code> 编译成 <code>.css</code>
+                  </td>
+                  <td>
+                    是（ <code>_site/assets/</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>_prebuild.fsx</code>
+                  </td>
+                  <td>
+                    构建前 hook， <strong>只认根目录同名文件</strong>
+                  </td>
+                  <td>
+                    否
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>_finalize.fsx</code>
+                  </td>
+                  <td>
+                    构建后 hook， <strong>只认根目录同名文件</strong>
+                  </td>
+                  <td>
+                    否
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>content/</code>
+              的名字可配（ <code>ContentDir</code> 为空表示自动：有 <code>content/</code> 就用它，否则用项目根， <code>SiteConfig.fs:82-84</code> ）。
+            </p>
+            <p>
+              Starter 的产物（ <code>content/posts/2026-08-02-welcome-to-zest.md:16-30</code> 的实测清单）：
+            </p>
+            <pre><code>index.html                 首页，每页 5 篇
+page/2/index.html          第二页
+about/index.html
+archive/index.html
+tags/index.html            标签索引 + 每个标签一页
+categories/index.html
+404.html
+assets/css/style.css
+feed.xml / atom.xml / sitemap.xml / robots.txt
+posts/&lt;slug&gt;/index.html
+</code></pre>
+            <hr />
+            <h2 id="section-1">
+              10.2 选哪种页面格式
+            </h2>
+            <p>
+              三种源文件，判定规则在 <code>Execution/FsiRunner.fs:224-246</code> （第 7 章）：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    格式
+                  </th>
+                  <th>
+                    何时用
+                  </th>
+                  <th>
+                    正文处理
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>.md</code>
+                  </td>
+                  <td>
+                    文章、说明页 —— 90% 的页面
+                  </td>
+                  <td>
+                    Markdig → HTML
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.zeta</code>
+                  </td>
+                  <td>
+                    需要模板逻辑（循环/条件/include）但不想写 F#
+                  </td>
+                  <td>
+                    Zeta 引擎渲染
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.zest.fsx</code>
+                  </td>
+                  <td>
+                    需要真数据运算（分组、排序、拼 XML）
+                  </td>
+                  <td>
+                    FSI 求值，stdout 即正文
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>.zest.fsx</code>
+              的判定：文件名以 <code>.zest.fsx</code> 结尾即命中； <code>.fsx</code> / <code>.md</code> 一律不是（ <code>:222-227</code> ）；其余文件看 <strong>首个非注释、非<code>#r</code>/<code>#load</code>行</strong> 是否以 <code>render</code> / <code>page</code> / <code>let</code> / <code>open</code> / <code>div</code> / <code>h1</code> … 开头（ <code>:229-239</code> ）。
+            </p>
+            <hr />
+            <h2 id="front-matter">
+              10.3 front matter： <code>+++</code> 与 <code>// @</code>
+            </h2>
+            <p>
+              Markdown / Zeta 页面用 <strong>TOML front matter</strong> ，分隔符是 <code>+++</code> （不是 <code>---</code> ）：
+            </p>
+            <pre><code class="language-toml">+++
+title = &quot;Welcome to Zest&quot;
+layout = &quot;post&quot;
+date = 2026-08-02
+description = &quot;What this template is: …&quot;
+tags = [&quot;zest&quot;, &quot;writing&quot;]
+categories = [&quot;writing&quot;]
++++
+</code></pre>
+            <p>
+              （ <code>content/posts/2026-08-02-welcome-to-zest.md:1-8</code> ）
+            </p>
+            <p>
+              F# 页面用 <code>// @key value</code> 注解，写在文件顶部：
+            </p>
+            <pre><code class="language-fsharp">// @paginate 5
+// @layout default
+</code></pre>
+            <p>
+              （ <code>content/index.zest.fsx:1-2</code> ）
+            </p>
+            <p>
+              Starter 用到的键：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    作用
+                  </th>
+                  <th>
+                    出处
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>title</code>
+                  </td>
+                  <td>
+                    <code>&lt;title&gt;</code>
+                    、列表项标题、feed 标题
+                  </td>
+                  <td>
+                    <code>default.zeta:13</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>layout</code>
+                  </td>
+                  <td>
+                    指定 <code>_layouts/</code> 里的文件（不含扩展名）
+                  </td>
+                  <td>
+                    <code>default.zeta:8</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>date</code>
+                  </td>
+                  <td>
+                    <strong>字符串</strong>
+                    <code>yyyy-MM-dd</code>
+                    ；决定排序、归档分组、feed 条目
+                  </td>
+                  <td>
+                    <code>post.zeta:13-15</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>description</code>
+                  </td>
+                  <td>
+                    摘要，用于列表/feed/OG
+                  </td>
+                  <td>
+                    <code>shell.zeta:23</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tags</code>
+                    / <code>categories</code>
+                  </td>
+                  <td>
+                    数组；taxonomy 生成器据此产页
+                  </td>
+                  <td>
+                    <code>post.zeta:21-32</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>permalink</code>
+                  </td>
+                  <td>
+                    固定 URL（ <code>/404.html</code> 、 <code>/feed.xml</code> 等）
+                  </td>
+                  <td>
+                    <code>content/404.md:5</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>paginate</code>
+                  </td>
+                  <td>
+                    仅 F# 注解：本页交给分页器，值是窗口大小
+                  </td>
+                  <td>
+                    <code>index.zest.fsx:1</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              完整的键表与优先级（front matter &gt; <code>// @</code> &gt; 文件名 &gt; 默认）见第 4 章。 <strong><code>date</code>不是 TOML 日期类型</strong> ，是裸字面量；模板里直接当字符串用（ <code>&lt;time datetime=&quot;{{ page.date }}&quot;&gt;</code> ）。
+            </p>
+            <hr />
+            <h2 id="section-2">
+              10.4 布局：三层结构
+            </h2>
+            <p>
+              Starter 的分层约定写在 <code>_layouts/shell.zeta:1-10</code> 的注释里，代码也照做：
+            </p>
+            <pre><code>_includes/   叶子组件，绝不引用布局
+_layouts/    页面框架，可以 include 组件、可以 extends 另一个布局
+content/     页面，只决定&quot;选哪个布局&quot;和自己那部分 body
+</code></pre>
+            <p>
+              引用链（ <code>shell.zeta</code> ← <code>default.zeta</code> / <code>post.zeta</code> ）：
+            </p>
+            <pre><code class="language-zeta">{# default.zeta:8 #}
+{% extends &quot;shell&quot; %}
+{% block content %}
+&lt;article class=&quot;entry&quot;&gt;
+  &lt;h1 class=&quot;entry__title&quot;&gt;{{ page.title | default(site.title) }}&lt;/h1&gt;
+  &lt;div class=&quot;entry__body&quot;&gt;{{ content | safe }}&lt;/div&gt;
+&lt;/article&gt;
+{% endblock %}
+</code></pre>
+            <ul>
+              <li>
+                <code>extends</code>
+                / <code>include</code> 写 <strong>文件名不带扩展名</strong> （ <code>{% include &quot;header.zeta&quot; %}</code> 也可以，见 <code>shell.zeta:43</code> ）。
+              </li>
+              <li>
+                <code>{{ content | safe }}</code>
+                是必须的： <code>content</code> 是已渲染好的 HTML，不加 <code>safe</code> 会被转义成字面量。
+              </li>
+              <li>
+                <code>default</code>
+                是 <strong>兜底布局名</strong> ：没写 <code>layout</code> 的页面、以及 taxonomy/分页生成的页面都落到 <code>_layouts/default.zeta</code> （ <code>default.zeta:4-7</code> ， <code>SiteConfig.DefaultLayout</code> ）。
+              </li>
+              <li>
+                <code>{% block content %}</code>
+                只能被 <code>extends</code> 的子布局覆盖一次； <code>shell</code> 里写的是 <code>{{ content | safe }}</code> 的默认实现（ <code>shell.zeta:46</code> ）。
+              </li>
+            </ul>
+            <p>
+              <code>_includes/pager.zeta</code>
+              示范了&quot;分片只读，不含逻辑分支以外的东西&quot;：
+            </p>
+            <pre><code class="language-zeta">&lt;nav class=&quot;pager&quot; aria-label=&quot;Pagination&quot;&gt;
+  {% if pagination.prevUrl %}
+  &lt;a class=&quot;pager__step&quot; href=&quot;{{ pagination.prevUrl }}&quot;&gt;Newer&lt;/a&gt;
+  {% else %}
+  &lt;span class=&quot;pager__step pager__step--disabled&quot;&gt;Newer&lt;/span&gt;
+  {% endif %}
+  &lt;span class=&quot;pager__status&quot;&gt;Page {{ pagination.currentPage }} of {{ pagination.totalPages }}&lt;/span&gt;
+  …
+&lt;/nav&gt;
+</code></pre>
+            <hr />
+            <h2 id="f-index.zest.fsx">
+              10.5 用 F# 写列表页： <code>index.zest.fsx</code>
+            </h2>
+            <p>
+              Starter 首页是本章最有信息量的样例（ <code>content/index.zest.fsx</code> ，55 行，下面删去注释）：
+            </p>
+            <pre><code class="language-fsharp">// @paginate 5
+// @layout default
+open Zest.Markup
+let items =
+    pagination.items
+    |&gt; Array.map (fun post -&gt;
+        let children =
+            [ timeClass &quot;post-list__date&quot; post.date [ text post.date ]
+              h2Class &quot;post-list__title&quot; [ aHref post.url post.title ] ]
+            @ (if post.description = &quot;&quot; then
+                   []
+               else
+                   [ pClass &quot;post-list__excerpt&quot; [ text post.description ] ])
+        liClass &quot;post-list__item&quot; [ fragmentLines children ])
+    |&gt; String.concat &quot;\n&quot;
+let pagerStep (label: string) (url: string) =
+    if url = &quot;&quot; then
+        spanClass &quot;pager__step pager__step--disabled&quot; [ text label ]
+    else
+        aClass &quot;pager__step&quot; url [ text label ]
+let pager =
+    elem &quot;nav&quot; [ attr &quot;class&quot; &quot;pager&quot;; attr &quot;aria-label&quot; &quot;Pagination&quot; ]
+        [ fragmentLines
+              [ pagerStep &quot;Newer&quot; pagination.prevUrl
+                spanClass &quot;pager__status&quot;
+                    [ text (sprintf &quot;Page %d of %d&quot; pagination.currentPage pagination.totalPages) ]
+                pagerStep &quot;Older&quot; pagination.nextUrl ] ]
+let body =
+    [ pClass &quot;intro&quot; [ text (siteData &quot;site.description&quot;) ]
+      olClass &quot;post-list&quot; [ items ]
+      pager ]
+    |&gt; fragmentLines
+printfn &quot;%s&quot; body
+</code></pre>
+            <p>
+              同一份列表在 <code>_includes/post-list.zeta</code> 里也有 Zeta 版本，类名一致、渲染结果一致（ <code>index.zest.fsx:13-15</code> 注释）；选用哪一份取决于你要不要条件聚合逻辑。
+            </p>
+            <p>
+              四件事值得记住：
+            </p>
+            <ol>
+              <li>
+                <strong><code>pagination</code>是引擎注入的绑定</strong>
+                （ <code>Build/PaginationGenerator.fs:87-93</code> ），字段： <code>currentPage</code> / <code>totalPages</code> / <code>totalItems</code> / <code>perPage</code> / <code>prevUrl</code> / <code>nextUrl</code> / <code>items</code> 。 <code>items</code> 是页对象数组，元素有 <code>url</code> / <code>title</code> / <code>date</code> / <code>description</code> / <code>tags</code> / <code>slug</code> / <code>author</code> / <code>category</code> 。
+              </li>
+              <li>
+                <strong><code>// @paginate 5</code>的值优先</strong>
+                ；缺省时回落到 <code>[pagination] per_page</code> （ <code>[pagination] per_page = 5</code> ， <code>_config.toml:15-16</code> ）。两处都改才叫&quot;改每页条数&quot;。
+              </li>
+              <li>
+                <strong><code>siteData &quot;site.description&quot;</code></strong>
+                是 <code>Collections.siteData</code> （第 9 章），读的是扁平化的 <code>site.*</code> 键， <strong>不是</strong> <code>Context.get().SiteData.[&quot;description&quot;]</code> 。
+              </li>
+              <li>
+                <strong><code>printfn &quot;%s&quot;</code>而非<code>render [...]</code></strong>
+                ：两者都行， <code>render</code> 只是 <code>printf &quot;%s&quot;</code> （ <code>Dsl.fs:396</code> ）。但一个文件里 <code>printfn</code> 只能有一次当&quot;最终输出&quot;，多写会把多段内容拼进同一页。
+              </li>
+            </ol>
+            <p>
+              <code>archive.zest.fsx</code>
+              展示了&quot;为什么这页必须是 F#&quot;：按年分组（ <code>Array.groupBy (fun p -&gt; p.date.Substring(0, 4))</code> ， <code>:17</code> ）。Zeta 没有 group-by（文件注释 <code>:9</code> 明说）。
+            </p>
+            <hr />
+            <h2 id="url-feeds-sitemap-robots">
+              10.6 生成固定 URL 的文件：feeds / sitemap / robots
+            </h2>
+            <p>
+              套路固定，三个文件一个模式（ <code>feed.zest.fsx</code> 、 <code>atom.zest.fsx</code> 、 <code>sitemap.zest.fsx</code> ）：
+            </p>
+            <pre><code class="language-fsharp">// @permalink /sitemap.xml
+// @layout none
+// @title Sitemap
+open Zest.Markup
+let data = Context.get().SiteData
+let opt k = if data.ContainsKey(k) then data.[k].ToString() else &quot;&quot;
+let siteUrl = let u = opt &quot;site.base_url&quot; in if u &lt;&gt; &quot;&quot; then u else &quot;https://example.com&quot;
+let home: Feeds.SitemapItem[] =
+    [| { url = &quot;/&quot;; date = &quot;&quot;; priority = 1.0 } |]
+let contentPages =
+    sitePages ()
+    |&gt; Array.filter (fun p -&gt;
+        p.url &lt;&gt; &quot;/404.html&quot;
+        &amp;&amp; p.url &lt;&gt; &quot;/feed.xml&quot;
+        &amp;&amp; p.url &lt;&gt; &quot;/atom.xml&quot;
+        &amp;&amp; p.url &lt;&gt; &quot;/sitemap.xml&quot;
+        &amp;&amp; p.url &lt;&gt; &quot;/robots.txt&quot;)
+    |&gt; Array.map (fun p -&gt;
+        let priority =
+            if p.url = &quot;/about/&quot; || p.url = &quot;/archive/&quot; then 0.8
+            else 0.6
+        { url = p.url; date = p.date; priority = priority } : Feeds.SitemapItem)
+printfn &quot;%s&quot; (Feeds.sitemapXml siteUrl (Array.append home contentPages))
+</code></pre>
+            <p>
+              （ <code>content/sitemap.zest.fsx:1-36</code> ，删去了注释）
+            </p>
+            <p>
+              要点：
+            </p>
+            <ul>
+              <li>
+                <strong><code>// @layout none</code></strong>
+                ：机器可读文件不能被 HTML 框架包住。
+              </li>
+              <li>
+                <strong><code>// @permalink</code></strong>
+                决定输出路径，必须与内容自洽： <code>feed.zest.fsx:25-26</code> 的注释明确要求 <code>Feeds.rssXml</code> 的第一个参数与 <code>@permalink</code> 一致（RSS 的自引用链接）。
+              </li>
+              <li>
+                <strong><code>site.base_url</code></strong>
+                来自 <code>[site] url</code> ，末尾 <code>/</code> 已被裁掉（ <code>ConfigLoader.cs:108</code> ），所以拼 <code>/feed.xml</code> 不会出现 <code>//</code> 。
+              </li>
+              <li>
+                首页由分页器渲染， <strong>不在<code>sitePages()</code>里</strong> ， <code>sitemap.zest.fsx:16-17</code> 因此手工补 <code>{ url = &quot;/&quot;; … }</code> 。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="hook-1">
+              10.7 两个 hook 脚本
+            </h2>
+            <h3 id="prebuild.fsx">
+              <code>_prebuild.fsx</code>
+              ：渲染前，能改数据
+            </h3>
+            <pre><code class="language-fsharp">// Expose the build year to templates as {{ site.buildYear }}
+addGlobal &quot;buildYear&quot; (System.DateTime.UtcNow.Year)
+</code></pre>
+            <p>
+              （ <code>_prebuild.fsx:15</code> ）
+            </p>
+            <p>
+              注释里列出的可用助手： <code>addGlobal</code> 、 <code>addGlobalFunction</code> 、 <code>addFilter</code> 、 <code>loadJson</code> 、 <code>loadToml</code> 、 <code>loadEnv</code> 、 <code>consoleLog</code> 、 <code>exec</code> （ <code>:10-11</code> ）。典型用法（ <code>:19-31</code> ）：
+            </p>
+            <pre><code class="language-fsharp">addGlobal &quot;authors&quot; (loadJson &quot;_data/authors.json&quot;)
+addFilter &quot;shout&quot; &quot;upper&quot;                                   // {{ title | shout }}
+match (exec &quot;git&quot; [ &quot;rev-parse&quot;; &quot;--short&quot;; &quot;HEAD&quot; ]).code with
+| 0 -&gt; addGlobal &quot;commit&quot; ((exec &quot;git&quot; [ &quot;rev-parse&quot;; &quot;--short&quot;; &quot;HEAD&quot; ]).stdout.Trim())
+| _ -&gt; consoleLog &quot;not a git checkout&quot;
+</code></pre>
+            <p>
+              <code>addFilter</code>
+              只接受 <strong>规格字符串</strong> （ <code>upper</code> 、 <code>trim | truncate(20)</code> ），因为过滤器规格要跨进程传给 FSI（第 5 章、第 7 章）。
+            </p>
+            <h3 id="finalize.fsx">
+              <code>_finalize.fsx</code>
+              ：全部写完之后，只能动产物
+            </h3>
+            <pre><code class="language-fsharp">rewriteFiles &quot;.html&quot; formatHtml
+</code></pre>
+            <p>
+              （ <code>_finalize.fsx:26</code> ）
+            </p>
+            <p>
+              这条是 Starter 唯一启用的后处理。文件头注释（ <code>:7-25</code> ）给出三条硬约束：
+            </p>
+            <ul>
+              <li>
+                它 <strong>不能</strong> 回灌模板值（那是 <code>_prebuild</code> ）；
+              </li>
+              <li>
+                只能写输出目录（ <code>writeFile</code> 被限制在 <code>_site/</code> 内）；
+              </li>
+              <li>
+                <code>rewriteFiles</code>
+                会遍历整个输出目录、只重写内容真的变了的文件，所以未变更的重建不会破坏时间戳与增量缓存。
+              </li>
+            </ul>
+            <p>
+              可用助手： <code>formatHtml</code> <code>minifyHtml</code> <code>formatCss</code> <code>minifyCss</code> <code>formatJs</code> <code>minifyJs</code> <code>md</code> <code>imageDefaults</code> <code>processImages</code> <code>rewriteFiles</code> <code>writeFile</code> <code>readFile</code> <code>exists</code> <code>listFiles</code> <code>sizeOf</code> <code>toJson</code> <code>setFailOnError</code> （ <code>:12-14</code> ；实现见第 7 章 <code>FinalizeScript.fs</code> ）。此外还有 <code>pages</code> （含 <code>route</code> / <code>output</code> ）与 <code>build</code> （ <code>page_count</code> / <code>output_bytes</code> ）两个绑定（ <code>:36-46</code> ）。
+            </p>
+            <hr />
+            <h2 id="assetscssstyle.zess">
+              10.8 样式： <code>assets/css/style.zess</code>
+            </h2>
+            <p>
+              Starter 只有一个样式表 <code>assets/css/style.zess</code> （11.9 KB），使用 <strong>F# 风格的 Zess 方言</strong> （第 6 章）：
+            </p>
+            <pre><code class="language-zess">let color-text    = #1c1c1a
+let width-content = 40rem
+</code></pre>
+            <p>
+              （ <code>style.zess:30-38</code> ）
+            </p>
+            <ul>
+              <li>
+                构建时编译为同目录的 <code>style.css</code> （ <code>style.zess:18-20</code> 注释），布局用 <code>/assets/css/style.css</code> 引用（ <code>shell.zeta:39</code> ）。
+              </li>
+              <li>
+                命名规范写在文件头（ <code>:4-16</code> ）： <code>block__part--state</code> ，并且&quot;每个类名只有一处产出者&quot;。
+              </li>
+              <li>
+                字体只用系统字体栈，不发网络请求（ <code>:27-28</code> ）。
+              </li>
+              <li>
+                想加样式：改 <code>.zess</code> （变量/嵌套/mixin 可用），不要直接写 <code>_site/</code> 里的 CSS —— 下次构建会被覆盖。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-3">
+              10.9 常用任务配方
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    任务
+                  </th>
+                  <th>
+                    做法
+                  </th>
+                  <th>
+                    涉及位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    发一篇新文章
+                  </td>
+                  <td>
+                    在 <code>content/posts/</code> 新建 <code>YYYY-MM-DD-slug.md</code> ，写 <code>+++</code> front matter（ <code>title</code> / <code>date</code> / <code>tags</code> ）
+                  </td>
+                  <td>
+                    <code>welcome-to-zest.md:1-8</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    改首页每页条数
+                  </td>
+                  <td>
+                    改 <code>// @paginate 5</code> <strong>和</strong> <code>[pagination] per_page</code>
+                  </td>
+                  <td>
+                    <code>index.zest.fsx:1</code>
+                    、 <code>_config.toml:16</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    换首页布局
+                  </td>
+                  <td>
+                    改 <code>// @layout &lt;name&gt;</code> ，文件放 <code>_layouts/&lt;name&gt;.zeta</code>
+                  </td>
+                  <td>
+                    <code>default.zeta:8</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    加一个公共组件
+                  </td>
+                  <td>
+                    新增 <code>_includes/xxx.zeta</code> ，在布局里 <code>{% include &quot;xxx.zeta&quot; %}</code>
+                  </td>
+                  <td>
+                    <code>shell.zeta:43</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    要一个没有 HTML 外壳的文件
+                  </td>
+                  <td>
+                    <code>// @layout none</code>
+                    + <code>// @permalink /x.xml</code>
+                  </td>
+                  <td>
+                    <code>sitemap.zest.fsx:1-2</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    页面输出想要绝对 URL
+                  </td>
+                  <td>
+                    用 <code>site.base_url</code> （已去尾斜杠）拼接
+                  </td>
+                  <td>
+                    <code>shell.zeta:24</code>
+                    、 <code>sitemap.zest.fsx:10</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    格式化/压缩 HTML
+                  </td>
+                  <td>
+                    在 <code>_finalize.fsx</code> 里 <code>rewriteFiles &quot;.html&quot; formatHtml</code> 或 <code>minifyHtml</code>
+                  </td>
+                  <td>
+                    <code>_finalize.fsx:26,32</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    构建时失败在死链上
+                  </td>
+                  <td>
+                    在 <code>_finalize.fsx</code> 里遍历 <code>pages</code> + <code>readFile</code> / <code>exists</code> ，最后 <code>setFailOnError</code>
+                  </td>
+                  <td>
+                    <code>_finalize.fsx:34-42</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    暴露构建年份/提交号给模板
+                  </td>
+                  <td>
+                    <code>_prebuild.fsx</code>
+                    的 <code>addGlobal</code> + <code>{{ site.buildYear }}</code>
+                  </td>
+                  <td>
+                    <code>_prebuild.fsx:15,27-31</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    加自定义模板过滤器
+                  </td>
+                  <td>
+                    <code>addFilter &quot;name&quot; &quot;spec&quot;</code>
+                    ，用 <code>{{ x \| name }}</code>
+                  </td>
+                  <td>
+                    <code>_prebuild.fsx:25</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <hr />
+            <h2 id="section-4">
+              10.10 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong>front matter 是<code>+++</code>不是<code>---</code></strong>
+                。写 <code>---</code> 会被当正文渲染（第 4 章的解析器只认 <code>+++</code> ）。
+              </li>
+              <li>
+                <strong><code>date</code>是字符串</strong>
+                ，格式 <code>yyyy-MM-dd</code> ； <code>content/posts/</code> 的文件名也带日期，但排序与显示用的是 front matter 的 <code>date</code> （ <code>archive.zest.fsx:17</code> 直接 <code>Substring(0,4)</code> ）。
+              </li>
+              <li>
+                <strong><code>// @layout none</code>必须显式写</strong>
+                ：漏写会掉进 <code>default</code> 布局，XML/JSON 文件前面会多出一整个 <code>&lt;html&gt;</code> 。
+              </li>
+              <li>
+                <strong>机器可读文件的<code>@permalink</code>必须与文件内自引用一致</strong>
+                （feed 的 self link），否则订阅器拿到的地址是错的。
+              </li>
+              <li>
+                <strong>分页窗口大小有两处</strong>
+                ：注解优先、配置兜底。只改一处会发现&quot;有些页没变&quot;。
+              </li>
+              <li>
+                <strong><code>sitePages()</code>不含分页器生成的窗口</strong>
+                （ <code>sitemap.zest.fsx:12-15</code> ），也不含 taxonomy 生成页；需要时手工补。
+              </li>
+              <li>
+                <strong>hook 脚本只认根目录的固定文件名</strong>
+                （ <code>_prebuild.fsx</code> / <code>_finalize.fsx</code> ），放在子目录不会被发现，也不会被发布。
+              </li>
+              <li>
+                <strong><code>_finalize.fsx</code>里能做的只有产物</strong>
+                ：想改模板数据必须回到 <code>_prebuild.fsx</code> 。
+              </li>
+              <li>
+                <strong><code>rewriteFiles</code>是全覆盖的</strong>
+                ：它会处理输出目录里后来新增的文件，所以不要在 <code>_finalize.fsx</code> 之后手动改 <code>_site/</code> （下次构建会被覆盖）。
+              </li>
+              <li>
+                <strong>布局里的<code>content</code>必须<code>| safe</code></strong>
+                ，否则整页 HTML 会变成转义后的文本。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

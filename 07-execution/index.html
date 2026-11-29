@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 7 章 执行层：FSI、页面求值与 hook 脚本 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 7 章 执行层：FSI、页面求值与 hook 脚本">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/07-execution/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/07-execution/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="fsi-hook">
+              第 7 章 执行层：FSI、页面求值与 hook 脚本
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：编译器维护者、写 <code>_prebuild.fsx</code> / <code>_finalize.fsx</code> 的高级用户。 <strong>代码</strong> ： <code>src/Zest.Compiler/Execution/**</code> （9 个模块）。 <strong>核心事实</strong> ：站点里的 F# 代码（页面、F# 布局、两个 hook）全部跑在 <strong>同一个长驻<code>dotnet fsi</code>进程</strong> 里。
+            </p>
+            <hr />
+            <h2 id="fsi">
+              7.1 为什么是 FSI
+            </h2>
+            <p>
+              Zest 允许页面直接写 F#，代价是解释器冷启动 3-10 秒。 <code>FsiSession</code> （ <code>Execution/FsiSession.fs:1-12</code> ）的设计目标就是摊薄这个成本：
+            </p>
+            <ul>
+              <li>
+                一个长驻 <code>dotnet fsi --quiet --nologo --readline-</code> 进程，跨页面、跨布局、跨构建复用；
+              </li>
+              <li>
+                通过 <strong>stdin 交互协议</strong> 执行脚本，而不是每次 <code>dotnet fsi file.fsx</code> ；
+              </li>
+              <li>
+                脚本报错 <strong>不销毁会话</strong> （FSI 在 <code>#load</code> 失败后仍可交互），只有崩溃或超时才重建。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section">
+              7.2 会话协议
+            </h2>
+            <pre><code class="language-fsharp">FsiSession.tryRunScript (scriptPath: string) : (string * string) option   // :148
+FsiSession.shutdown () : unit                                            // :50
+FsiSession.getColdStartMs () : int64                                     // :99
+FsiSession.hasErrors (stderr: string) : bool                             // :109
+FsiSession.formatError (stderr: string) : string                         // :120
+</code></pre>
+            <p>
+              执行一次脚本的协议（ <code>:162-212</code> ）：
+            </p>
+            <pre><code>stdin  ← #load @&quot;C:\...\script.fsx&quot;;;
+stdin  ← printfn &quot;___ZEST_DONE_&lt;guid&gt;___&quot;;;
+stdout → 逐行收集，直到出现 marker 行
+       （marker 可能与最后一行输出同处一行 → 取 marker 之前的子串，避免丢最后一个字符）
+stderr → 等 2×25ms 无新增后才读取（错误诊断可能晚于 marker 到达）
+</code></pre>
+            <ul>
+              <li>
+                超时 60 秒 → <code>kill()</code> + 返回 <code>None</code> ，调用方回退一次性进程（ <code>FsiRunner.runFsiOnce</code> ）。
+              </li>
+              <li>
+                返回值只是 <strong>原始 stdout/stderr</strong> ；是否失败由 <code>hasErrors</code> 判定：包含 <code>error FS</code> 、 <code>error:</code> 、 <code>stdin(</code> 开头、 <code>Unhandled exception</code> 之一。
+              </li>
+              <li>
+                <code>argparse</code>
+                / <code>consoleLog</code> 之类打到 <strong>stderr 的调试输出</strong> 不会被误判为失败（ <code>hasErrors</code> 的过滤逻辑 + <code>formatError</code> 去掉 <code>warning FS</code> / <code>info :</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-1">
+              7.3 页面脚本的执行环境
+            </h2>
+            <h3 id="fsirunner.buildpreamble83-116">
+              前导代码（ <code>FsiRunner.buildPreamble</code> ， <code>:83-116</code> ）
+            </h3>
+            <p>
+              每个页面脚本被拼接在下面这段 preamble 之后执行：
+            </p>
+            <pre><code class="language-fsharp">#r @&quot;&lt;隔离目录&gt;/Zest.Markup.dll&quot;
+#r @&quot;&lt;隔离目录&gt;/Zest.Compiler.dll&quot;
+open System
+open System.Text.RegularExpressions
+open System.Collections.Generic
+open Zest.Markup
+Zest.Markup.Context.ensure(@&quot;&lt;context.json&gt;&quot;) |&gt; ignore
+open Zest.Markup.Dsl
+open Zest.Markup.Components
+open Zest.Markup.DslSugar
+open Zest.Markup.Collections
+open Zest.Markup.Values
+open Zest.Markup.Seo
+open Zest.Markup.Feeds
+let page = Zest.Compiler.Rendering.PageBuilder()   // page { … } 计算表达式
+let consoleLog (message: string) = eprintfn &quot;[DEBUG] %s&quot; message
+</code></pre>
+            <p>
+              推论（写页面脚本时直接可用，无需 <code>open</code> ）：
+            </p>
+            <ul>
+              <li>
+                <code>text</code>
+                / <code>elem</code> / <code>attr</code> / 各标签助手 / <code>h2Class</code> 等 → 来自 <code>Dsl</code> + <code>DslSugar</code>
+              </li>
+              <li>
+                <code>md</code>
+                、 <code>chunk</code> → <code>Values</code>
+              </li>
+              <li>
+                <code>page()</code>
+                、 <code>pages()</code> 、 <code>collection()</code> 、 <code>get()</code> → <code>Collections</code>
+              </li>
+              <li>
+                <code>metaTags</code>
+                、 <code>openGraph</code> 、 <code>jsonLd</code> → <code>Seo</code>
+              </li>
+              <li>
+                <code>rss</code>
+                、 <code>atom</code> 、 <code>sitemap</code> → <code>Feeds</code>
+              </li>
+              <li>
+                <code>page</code>
+                → <code>PageBuilder</code> 的 <code>page { }</code> 计算表达式。 <strong>刻意用<code>let</code>绑定而不是<code>open Zest.Compiler.Rendering</code></strong> ：那个命名空间带 <code>[&lt;AutoOpen&gt;]</code> 的 <code>Elements</code> / <code>Attributes</code> ，会遮蔽上面这些字符串版助手。CE 里隐式 yield 的字符串按 HTML 原样输出。
+              </li>
+              <li>
+                <code>consoleLog</code>
+                → <strong>stderr</strong> ，不会污染 HTML
+              </li>
+            </ul>
+            <h3 id="section-2">
+              上下文文件
+            </h3>
+            <p>
+              <code>FsiRunner.writeContextFile</code>
+              （ <code>:55-79</code> ）把当前构建状态写成 JSON：
+            </p>
+            <pre><code class="language-json">{ &quot;pages&quot;: [ {&quot;url&quot;,&quot;title&quot;,&quot;date&quot;,&quot;updated&quot;,&quot;slug&quot;,&quot;description&quot;,&quot;tags&quot;,&quot;categories&quot;,&quot;author&quot;,&quot;category&quot;} ],
+  &quot;includes&quot;: { &quot;header&quot;: &quot;&lt;html...&gt;&quot; },
+  &quot;siteData&quot;: { &quot;site.title&quot;: &quot;...&quot;, &quot;params.x&quot;: ... } }
+</code></pre>
+            <p>
+              由 <code>Zest.Markup.Context.ensure</code> 在 FSI 进程内 <strong>只解析一次</strong> 并缓存（ <code>:98-100</code> ）。因此：
+            </p>
+            <ul>
+              <li>
+                页面脚本读到的 <code>pages()</code> 是 <strong>元数据阶段</strong> 的快照（此时正文尚未渲染）；
+              </li>
+              <li>
+                每次构建 <code>resetSession()</code> 会生成新文件并让 FSI 重新 <code>ensure</code> ，跨构建不会读到旧数据。
+              </li>
+            </ul>
+            <h3 id="section-3">
+              输出与注解
+            </h3>
+            <ul>
+              <li>
+                页面脚本 <strong>不返回</strong> HTML：任何 stdout 输出都会被当作页面内容，惯例是最后一行 <code>printfn &quot;%s&quot; body</code> 。
+              </li>
+              <li>
+                <code>// @key value</code>
+                注解行在编译前由 <code>stripHeaderLines</code> （ <code>:427</code> ）剥离，因此不会触发 F# 语法错误；同时 <code>PageEvaluator.extractAnnotations</code> 已把它们解析进 <code>ContentPage.Data</code> 。
+              </li>
+            </ul>
+            <h3 id="section-4">
+              判定与缓存
+            </h3>
+            <pre><code class="language-fsharp">FsiRunner.isPageScript (filePath: string) (text: string) : bool    // :217
+</code></pre>
+            <p>
+              判定顺序（ <code>:217-239</code> ）：
+            </p>
+            <ol>
+              <li>
+                文件名以 <code>.zest.fsx</code> 结尾 → <code>true</code> ；
+              </li>
+              <li>
+                扩展名是 <code>.fsx</code> 或 <code>.md</code> / <code>.markdown</code> → <code>false</code> ；
+              </li>
+              <li>
+                其它情况：取 <strong>第一个非注释、非<code>#r</code>/<code>#load</code>的行</strong> ，若以 <code>render</code> 、 <code>page</code> 、 <code>page {</code> 、 <code>let</code> 、 <code>open</code> 、 <code>div</code> / <code>divClass</code> / <code>divC</code> / <code>h1</code> .. <code>h3</code> / <code>p</code> / <code>section</code> / <code>article</code> / <code>a</code> / <code>span</code> / <code>ul</code> / <code>ol</code> 开头 → <code>true</code> 。
+              </li>
+            </ol>
+            <p>
+              这是&quot;看起来就是页面&quot;的启发式，因此 <code>.fsx</code> 布局永远走布局分支，不会被误判成页面。
+            </p>
+            <p>
+              脚本结果缓存（ <code>:32-42</code> ）：键 = <code>scriptHash(bindings, scriptText)</code> ，即&quot;绑定 + 源码&quot;共同哈希； <code>setCacheEnabled false</code> 可关闭（测试用）。
+            </p>
+            <h3 id="section-5">
+              批量求值
+            </h3>
+            <pre><code class="language-fsharp">FsiRunner.evaluatePageScriptsBatch (scripts: (string * string) list)
+    : Map&lt;string, Result&lt;string, string&gt;&gt;        // :569
+FsiRunner.evaluatePageScriptsBatchWithBindings (tasks: (string * string * string) list)   // :484
+</code></pre>
+            <p>
+              做法：把所有脚本按 <code>#load</code> 顺序写进 <strong>一个</strong> 临时脚本，各自输出包在标记之间，一次会话调用拿回全部结果。这是全站构建快的根本原因，也是&quot;某页脚本写坏会连带同批&quot;的风险点（错误按脚本粒度回传，不会串味）。
+            </p>
+            <hr />
+            <h2 id="f">
+              7.4 F# 布局
+            </h2>
+            <pre><code class="language-fsharp">FsiRunner.evaluateLayoutScriptsBatch (tasks) : Map&lt;string, Result&lt;string, string&gt;&gt;   // :351
+FsiRunner.evaluateLayoutScript (scriptText) (content)                                // :332
+</code></pre>
+            <ul>
+              <li>
+                布局脚本的前导代码不同（ <code>buildLayoutPreamble</code> ， <code>:255</code> ），绑定的是 <code>content</code> 、 <code>page</code> 字段而非站点上下文； <code>page { }</code> 绑定与页面脚本保持一致。
+              </li>
+              <li>
+                布局链中 <code>.zest.fsx</code> / <code>.fsx</code> 层走 FSI，其余层走 Zeta（ <code>LayoutChain.fs:295-300</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="pageevaluator">
+              7.5 <code>PageEvaluator</code> ：三段式页面处理
+            </h2>
+            <pre><code class="language-fsharp">PageEvaluator.extractMetaWithText (filePath) (config) (text) : ContentPage option   // :164
+PageEvaluator.extractMeta (filePath) (config) : ContentPage option                  // :205
+PageEvaluator.buildPage (d: IDictionary&lt;string,obj&gt;) (config) (filePath) : ContentPage option  // :214
+PageEvaluator.evaluateWithText (config) (globalData) (page) (text) : ContentPage    // :253
+PageEvaluator.evaluate (config) (globalData) (page) : ContentPage                   // :385
+</code></pre>
+            <p>
+              三段的职责边界：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    段
+                  </th>
+                  <th>
+                    输入
+                  </th>
+                  <th>
+                    输出
+                  </th>
+                  <th>
+                    是否渲染正文
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>extractMeta*</code>
+                  </td>
+                  <td>
+                    源文件文本
+                  </td>
+                  <td>
+                    <code>ContentPage</code>
+                    （ <code>Content=&quot;&quot;</code> ， <code>Data</code> 已填）
+                  </td>
+                  <td>
+                    ❌
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>buildPage</code>
+                  </td>
+                  <td>
+                    FSI 回传的注解字典
+                  </td>
+                  <td>
+                    <code>ContentPage</code>
+                    （正文=脚本 stdout）
+                  </td>
+                  <td>
+                    ✅（内容来自脚本）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>evaluateWithText</code>
+                  </td>
+                  <td>
+                    已抽取元数据的页面 + 文本
+                  </td>
+                  <td>
+                    <code>ContentPage</code>
+                    （ <code>Content</code> = 渲染后 HTML）
+                  </td>
+                  <td>
+                    ✅
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>evaluateWithText</code>
+              内部（ <code>:253-380</code> ）：
+            </p>
+            <ol>
+              <li>
+                若扩展名属于 <code>Html</code> 家族且内容不含 <code>{{</code> / <code>{%</code> → 原样保留；
+              </li>
+              <li>
+                <code>.md</code>
+                → <code>Markdown.toHtml</code> ；
+              </li>
+              <li>
+                <code>.zeta</code>
+                / <code>.njk</code> → <code>renderZetaContent</code> （注入 <code>site.*</code> 、 <code>page.*</code> 、 <code>includes</code> ）；
+              </li>
+              <li>
+                计算 <code>Content</code> ， <strong>不套布局</strong> （布局在 <code>LayoutChain</code> 阶段做）；
+              </li>
+              <li>
+                任何渲染异常 → <code>Diagnostics.warn</code> 并回退为纯文本/空内容，绝不让单页炸掉构建。
+              </li>
+            </ol>
+            <p>
+              ⚠️ 该模块内部维护 <code>cachedZetaSiteContext</code> / <code>registeredEngines</code> （ <code>:44-80</code> ）， <code>resetZetaCache()</code> （ <code>:48</code> ）必须在新构建开始时调用（ <code>BuildRunner.fs:67</code> 已调用）。
+            </p>
+            <hr />
+            <h2 id="pagestore">
+              7.6 <code>PageStore</code> ：跨模块只读视图
+            </h2>
+            <p>
+              <code>Execution/PageStore.fs</code>
+              是所有&quot;需要看到全站页面&quot;的模块的唯一数据源，全部为模块级 <code>ref</code> 单元（ <code>:12-37</code> ）。
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    API
+                  </th>
+                  <th>
+                    行
+                  </th>
+                  <th>
+                    用途
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>setAllPages</code>
+                    / <code>setDraftPages</code>
+                  </td>
+                  <td>
+                    17/18
+                  </td>
+                  <td>
+                    元数据阶段写入
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>setIncludes</code>
+                  </td>
+                  <td>
+                    19
+                  </td>
+                  <td>
+                    <code>_includes</code>
+                    内容
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>setGlobalData</code>
+                  </td>
+                  <td>
+                    37
+                  </td>
+                  <td>
+                    站点级扁平键
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>getPages</code>
+                    / <code>getPagesByTag</code> / <code>getPagesByDir</code> / <code>getRecentPages</code>
+                  </td>
+                  <td>
+                    22-30
+                  </td>
+                  <td>
+                    查询
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>getPagesByDate</code>
+                    / <code>getPagesByCollection</code> / <code>getAllTags</code> / <code>getAllCategories</code>
+                  </td>
+                  <td>
+                    52-66
+                  </td>
+                  <td>
+                    归档
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>searchPages</code>
+                    / <code>getPagesByDateRange</code>
+                  </td>
+                  <td>
+                    73/78
+                  </td>
+                  <td>
+                    搜索与区间
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>includePartial</code>
+                  </td>
+                  <td>
+                    31
+                  </td>
+                  <td>
+                    取 include 片段
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>getDataString</code>
+                    / <code>getDataSection</code>
+                  </td>
+                  <td>
+                    40/45
+                  </td>
+                  <td>
+                    读 globalData
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>getPagesForZeta</code>
+                    / <code>getTagsForZeta</code> / <code>getCollectionsForZeta</code>
+                  </td>
+                  <td>
+                    170/178/189
+                  </td>
+                  <td>
+                    给模板的视图（带缓存）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>resetZetaCache</code>
+                    / <code>resetBodyCache</code>
+                  </td>
+                  <td>
+                    164/129
+                  </td>
+                  <td>
+                    缓存失效
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              注意：
+            </p>
+            <ul>
+              <li>
+                <code>renderedBodyCache</code>
+                （ <code>:101</code> ，加锁）缓存&quot;已渲染正文&quot;，因为集合视图需要 excerpt 而不想重渲染整篇； <code>resetBodyCache</code> 必须在内容阶段结束时调用。
+              </li>
+              <li>
+                <code>pageToZetaDict</code>
+                （ <code>:132</code> ）是页面 → 模板字典的 <strong>唯一</strong> 转换点； <code>page.tags</code> 是 <code>string[]</code> 、 <code>page.categories</code> 是 list，这个不对称就在这里产生。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="prebuild.fsx">
+              7.7 <code>_prebuild.fsx</code>
+            </h2>
+            <pre><code class="language-fsharp">PrebuildScript.run (prebuildPath: string) (config) (globalData) : PrebuildResult   // :142
+</code></pre>
+            <h3 id="apiprebuildscript.fs78-86">
+              注入的 API（ <code>PrebuildScript.fs:78-86</code> ）
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    函数
+                  </th>
+                  <th>
+                    签名
+                  </th>
+                  <th>
+                    效果
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>addGlobal</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; obj -&gt; unit</code>
+                  </td>
+                  <td>
+                    写入模板变量（ <code>site.*</code> 同级）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>addFilter</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; string -&gt; unit</code>
+                  </td>
+                  <td>
+                    注册 Zeta 过滤器，spec 为 <code>&quot;upper \| trim&quot;</code> 形式的管线
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>addGlobalFunction</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; obj -&gt; unit</code>
+                  </td>
+                  <td>
+                    注入可从模板调用的全局函数
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>loadJson</code>
+                    / <code>loadToml</code> / <code>loadEnv</code>
+                  </td>
+                  <td>
+                    见 <code>ScriptHost.commonHelpersSource</code> （ <code>:251/256/271</code> ）
+                  </td>
+                  <td>
+                    读外部数据
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>consoleLog</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; unit</code>
+                  </td>
+                  <td>
+                    打印到 stderr
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>exec</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; string list -&gt; ExecResult</code>
+                  </td>
+                  <td>
+                    调用外部命令（有超时与输出捕获）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="section-6">
+              示例（真实可用）
+            </h3>
+            <pre><code class="language-fsharp">// _prebuild.fsx
+addGlobal &quot;buildYear&quot; (box (System.DateTime.Now.Year))
+addGlobal &quot;repoUrl&quot; (box &quot;https://github.com/example/repo&quot;)
+let data = loadToml &quot;data/authors.toml&quot;
+addGlobal &quot;authors&quot; (box data)
+addFilter &quot;shout&quot; &quot;upper | trim&quot;
+consoleLog &quot;prebuild done&quot;
+</code></pre>
+            <h3 id="section-7">
+              结果与失败
+            </h3>
+            <p>
+              <code>PrebuildResult</code>
+              含 <code>Globals</code> / <code>Filters</code> / <code>Functions</code> / <code>Errors</code> 。 <strong>prebuild 失败即构建失败</strong> （与页面脚本的&quot;回退&quot;策略不同）：它决定后续所有页面的变量空间，继续执行只会产出错误站点。
+            </p>
+            <hr />
+            <h2 id="finalize.fsx">
+              7.8 <code>_finalize.fsx</code>
+            </h2>
+            <pre><code class="language-fsharp">FinalizeScript.run (finalizePath) (config) (outputDir) : FinalizeResult   // :292
+</code></pre>
+            <h3 id="apifinalizescript.fs189-287">
+              注入的 API（ <code>FinalizeScript.fs:189-287</code> ）
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    函数
+                  </th>
+                  <th>
+                    签名
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>readFile</code>
+                    / <code>exists</code> / <code>listFiles</code> / <code>sizeOf</code>
+                  </td>
+                  <td>
+                    文件系统只读
+                  </td>
+                  <td>
+                    路径相对输出根
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>toJson</code>
+                  </td>
+                  <td>
+                    <code>obj -&gt; string</code>
+                  </td>
+                  <td>
+                    序列化
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>writeFile</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; string -&gt; unit</code>
+                  </td>
+                  <td>
+                    <strong>只能写输出目录内</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>rewriteFiles</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; (string -&gt; string) -&gt; unit</code>
+                  </td>
+                  <td>
+                    按扩展名批量改写（ <code>&quot;.html&quot;</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>formatHtml</code>
+                    / <code>minifyHtml</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; string</code>
+                  </td>
+                  <td>
+                    <code>Formatting.formatDefault</code>
+                    / <code>minifySafe</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>formatCss</code>
+                    / <code>minifyCss</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; string</code>
+                  </td>
+                  <td>
+                    CSS 整形/压缩
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>formatJs</code>
+                    / <code>minifyJs</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; string</code>
+                  </td>
+                  <td>
+                    JS 整形/压缩
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>md</code>
+                  </td>
+                  <td>
+                    <code>string -&gt; string</code>
+                  </td>
+                  <td>
+                    Markdown → HTML（与站点同一渲染器）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>processImages</code>
+                  </td>
+                  <td>
+                    <code>ImageOptions -&gt; ImageReport</code>
+                  </td>
+                  <td>
+                    图片转码/缩放（见 7.9）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>setFailOnError</code>
+                  </td>
+                  <td>
+                    <code>bool -&gt; unit</code>
+                  </td>
+                  <td>
+                    <code>false</code>
+                    时 finalize 报错只警告、不置构建失败
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    共享助手
+                  </td>
+                  <td>
+                    <code>loadJson</code>
+                    / <code>loadToml</code> / <code>loadEnv</code> / <code>consoleLog</code> / <code>exec</code>
+                  </td>
+                  <td>
+                    同 prebuild
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="section-8">
+              示例（真实可用）
+            </h3>
+            <pre><code class="language-fsharp">// _finalize.fsx —— 压缩 HTML 并生成一份大小报告
+rewriteFiles &quot;.html&quot; minifyHtml
+let files = listFiles &quot;.&quot;
+let total = files |&gt; List.sumBy sizeOf
+consoleLog (sprintf &quot;output: %d files, %d bytes&quot; files.Length total)
+writeFile &quot;build-report.json&quot; (toJson {| files = files.Length; bytes = total |})
+</code></pre>
+            <h3 id="section-9">
+              重要语义
+            </h3>
+            <ul>
+              <li>
+                <strong>只在构建成功后执行</strong>
+                （ <code>config.FinalizeOnError = true</code> 时例外，见 <code>BuildRunner.fs:274</code> ）。
+              </li>
+              <li>
+                <code>rewriteFiles</code>
+                的 <code>transform</code> 是 <code>string -&gt; string</code> ， <strong>在 FSI 进程内</strong> 执行——所以能调用上面所有助手。
+              </li>
+              <li>
+                失败判定靠 stderr 诊断（ <code>ScriptHost.RunResult</code> ）； <code>setFailOnError false</code> 写一个标志文件，宿主读后降级为警告（ <code>FinalizeScript.fs:83-86/313</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="dslassembly">
+              7.9 <code>DslAssembly</code> ：程序集隔离
+            </h2>
+            <p>
+              <code>Execution/DslAssembly.fs</code>
+              解决一个具体问题：FSI 自带的 <code>FSharp.Core</code> 版本可能与 <code>Zest.Markup.dll</code> 要求的版本冲突。
+            </p>
+            <ul>
+              <li>
+                <code>findDslDll()</code>
+                （ <code>:18</code> ）在多个候选位置找 <code>Zest.Markup.dll</code> （程序集目录、 <code>src/Zest.Markup/bin/{Release,Debug}/net10.0</code> 、向上递归）；
+              </li>
+              <li>
+                <code>getIsolatedDslDll()</code>
+                （ <code>:81</code> ）把 <code>Zest.Markup.dll</code> <strong>及其同目录依赖</strong> 复制到临时目录，并把该目录的 DLL 集合签名作为缓存键（ <code>:67</code> ）；
+              </li>
+              <li>
+                前导代码只 <code>#r</code> 隔离目录里的 DLL， <code>FSharp.Core</code> 仍由宿主 app base 解析。
+              </li>
+            </ul>
+            <blockquote>
+              <p>
+                推论：新增 Markup 的传递依赖时，隔离缓存会自动失效（签名含全部 DLL），但仍建议清理 <code>%TEMP%</code> 下旧隔离目录排查环境问题。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="section-10">
+              7.10 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong>stdout 是 HTML 通道</strong>
+                ：页面脚本里任何 <code>printfn</code> 都会进页面；调试请用 <code>consoleLog</code> （stderr）。
+              </li>
+              <li>
+                <strong>页面脚本失败会静默降级</strong>
+                为 Markdown 模式；看到&quot;页面内容变成源码&quot;先查 <code>Script evaluation failed</code> 警告。
+              </li>
+              <li>
+                <strong>单次求值 60 秒硬超时</strong>
+                ，超时会杀掉整个会话；大循环/网络调用请拆到 <code>_prebuild.fsx</code> 。
+              </li>
+              <li>
+                <strong>FSI 进程跨构建常驻</strong>
+                ，CLI 退出时 <code>finally</code> 必须 <code>FsiSession.shutdown()</code> ，否则残留子进程。
+              </li>
+              <li>
+                <strong><code>PageStore</code>是全局可变状态</strong>
+                ，并行阶段只读；任何&quot;写入&quot;都必须发生在 <code>setAllPages</code> 之前或 <code>reset*</code> 之后。
+              </li>
+              <li>
+                <strong>hook 脚本能写文件</strong>
+                ： <code>writeFile</code> 的路径校验在注入代码里，不要在 FSI 侧绕过它直接 <code>File.WriteAllText</code> （可以，但会失去边界保护）。
+              </li>
+              <li>
+                <strong><code>addFilter</code>只接受规格字符串</strong>
+                ，不能传 F# 函数（跨进程限制）。
+              </li>
+              <li>
+                <strong>同一个 FSI 会话里<code>#r</code>是永久生效的</strong>
+                ：隔离目录变化后若未重启会话，仍加载旧程序集； <code>resetSession()</code> 只换上下文文件，不换进程。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

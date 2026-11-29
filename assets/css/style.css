@@ -1,0 +1,419 @@
+﻿*, *:before, *:after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+body {
+  background: #fbf9f5;
+  color: #1b1a17;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans SC', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: #9a3f1f;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+strong, b {
+  font-weight: 650;
+}
+code, kbd, samp {
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.875em;
+}
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #fbf9f5;
+  border-bottom: 1px solid #e3ddd2;
+  -webkit-backdrop-filter: saturate(180%);
+  backdrop-filter: saturate(180%);
+}
+.header__inner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0.9rem 1.5rem;
+}
+.header__brand {
+  color: #1b1a17;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.header__brand:hover {
+  color: #9a3f1f;
+  text-decoration: none;
+}
+.header__links {
+  display: flex;
+  gap: 1.25rem;
+  font-size: 0.8125rem;
+}
+.header__links a {
+  color: #55524b;
+}
+.header__links a:hover {
+  color: #9a3f1f;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  gap: 3rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+  align-items: start;
+}
+.main {
+  min-width: 0;
+  max-width: 47rem;
+}
+.sidebar {
+  position: sticky;
+  top: 5rem;
+  font-size: 0.875rem;
+}
+.sidebar__label {
+  margin-bottom: 0.75rem;
+  color: #8a857c;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.sidebar__list {
+  list-style: none;
+  border-left: 1px solid #e3ddd2;
+}
+.sidebar__item {
+  margin: 0;
+}
+.sidebar__link {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: -1px;
+  padding: 0.35rem 0.75rem;
+  border-left: 2px solid transparent;
+  color: #55524b;
+  line-height: 1.45;
+}
+.sidebar__link:hover {
+  color: #1b1a17;
+  text-decoration: none;
+  border-left-color: #e3ddd2;
+}
+.sidebar__link--current {
+  color: #9a3f1f;
+  background: #f7e9df;
+  border-left-color: #9a3f1f;
+  font-weight: 600;
+}
+.sidebar__num {
+  flex: 0 0 1.1rem;
+  padding-top: 0.15em;
+  color: #8a857c;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.6875rem;
+  text-align: right;
+}
+.sidebar__link--current .sidebar__num {
+  color: #9a3f1f;
+}
+.doc__body h1 {
+  margin-bottom: 1.25rem;
+  font-size: 1.875rem;
+  font-weight: 680;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.doc__body h2 {
+  margin-top: 2.75rem;
+  margin-bottom: 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e3ddd2;
+  font-size: 1.375rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.doc__body h3 {
+  margin-top: 1.9rem;
+  margin-bottom: 0.6rem;
+  font-size: 1.0625rem;
+  font-weight: 640;
+  line-height: 1.4;
+}
+.doc__body h4 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  color: #55524b;
+  font-size: 0.9375rem;
+  font-weight: 640;
+}
+.doc__body p {
+  margin: 0.9rem 0;
+}
+.doc__body ul, .doc__body ol {
+  margin: 0.9rem 0;
+  padding-left: 1.4rem;
+}
+.doc__body li {
+  margin: 0.3rem 0;
+}
+.doc__body li > ul, .doc__body li > ol {
+  margin: 0.3rem 0;
+}
+.doc__body blockquote {
+  margin: 1.25rem 0;
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 3px solid #9a3f1f;
+  color: #55524b;
+}
+.doc__body blockquote p {
+  margin: 0.35rem 0;
+}
+.doc__body hr {
+  height: 0;
+  margin: 2.5rem 0;
+  border: 0;
+  border-top: 1px solid #e3ddd2;
+}
+.doc__body :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border: 1px solid #e3ddd2;
+  border-radius: 4px;
+  background: #f3efe6;
+  color: #6b3418;
+  font-size: 0.85em;
+}
+.doc__body pre {
+  margin: 1.25rem 0;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  border: 1px solid #e3ddd2;
+  border-radius: 6px;
+  background: #f3efe6;
+  line-height: 1.6;
+}
+.doc__body pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1b1a17;
+  font-size: 0.8125rem;
+}
+.doc__body table {
+  display: block;
+  width: 100%;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.doc__body th {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 2px solid #e3ddd2;
+  background: #f3efe6;
+  font-weight: 640;
+  text-align: left;
+  white-space: nowrap;
+}
+.doc__body td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #e3ddd2;
+  vertical-align: top;
+}
+.doc__body td code {
+  white-space: nowrap;
+}
+.doc__body tr:hover td {
+  background: #fbf9f5;
+}
+.doc__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 3.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e3ddd2;
+  font-size: 0.8125rem;
+}
+.doc__source {
+  color: #8a857c;
+}
+.hero {
+  padding-bottom: 1.75rem;
+  border-bottom: 1px solid #e3ddd2;
+}
+.hero__eyebrow {
+  color: #9a3f1f;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.hero__title {
+  margin-top: 0.7rem;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.hero__lead {
+  max-width: 38rem;
+  margin-top: 0.9rem;
+  color: #55524b;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.hero__meta {
+  margin-top: 1.1rem;
+  color: #8a857c;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+.hero__meta code {
+  color: #55524b;
+  font-size: 1em;
+}
+.home__intro {
+  margin-top: 1.75rem;
+}
+.home__intro p {
+  margin: 0.75rem 0;
+  color: #55524b;
+}
+.home__intro ul {
+  margin: 0.75rem 0;
+  padding-left: 1.4rem;
+  color: #55524b;
+}
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 2.25rem;
+  list-style: none;
+}
+.card {
+  margin: 0;
+}
+.card__link {
+  display: block;
+  height: 100%;
+  padding: 1rem 1.15rem;
+  border: 1px solid #e3ddd2;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1b1a17;
+}
+.card__link:hover {
+  border-color: #9a3f1f;
+  background: #f7e9df;
+  text-decoration: none;
+}
+.card__num {
+  display: block;
+  color: #8a857c;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+}
+.card__title {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.9375rem;
+  font-weight: 640;
+  line-height: 1.4;
+}
+.card__summary {
+  display: block;
+  margin-top: 0.4rem;
+  color: #55524b;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.footer {
+  border-top: 1px solid #e3ddd2;
+}
+.footer__inner {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 3rem;
+  color: #8a857c;
+  font-size: 0.8125rem;
+}
+.footer__text {
+  margin: 0;
+}
+.footer__text a {
+  color: #55524b;
+}
+.footer code {
+  font-size: 0.75rem;
+}
+@media (max-width: 900px) {
+.layout {
+  display: block;
+  padding: 1.5rem 1.25rem 3rem;
+}
+.sidebar {
+  position: static;
+  margin-bottom: 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e3ddd2;
+}
+.sidebar__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-left: 0;
+}
+.sidebar__link {
+  gap: 0.4rem;
+  margin-left: 0;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #e3ddd2;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+}
+.sidebar__link:hover {
+  border-color: #e3ddd2;
+}
+.sidebar__link--current {
+  border-color: #9a3f1f;
+}
+.sidebar__num {
+  padding-top: 0;
+  text-align: left;
+}
+.hero__title {
+  font-size: 1.75rem;
+}
+.cards {
+  grid-template-columns: 1fr;
+}
+.doc__body h1 {
+  font-size: 1.5rem;
+}
+}

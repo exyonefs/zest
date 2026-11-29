@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 2 章 命令行与运行时 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 2 章 命令行与运行时">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/02-cli/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/02-cli/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="section">
+              第 2 章 命令行与运行时
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：使用者（2.1-2.8）、维护 CLI 的开发者（2.9-2.11）。 <strong>代码</strong> ： <code>src/Zest.Cli/**</code> （C#，net10.0， <code>PackAsTool</code> ）。
+            </p>
+            <hr />
+            <h2 id="section-1">
+              2.1 入口与命令分发
+            </h2>
+            <p>
+              <code>Program.Main</code>
+              （ <code>Program.cs:17</code> ）只做两件事： <strong>按第一个参数选控制器</strong> ，其余参数原样透传。
+            </p>
+            <pre><code class="language-csharp">// Program.cs:27-40
+var command = args[0].ToLowerInvariant();
+return command switch {
+    &quot;build&quot;                    =&gt; BuildCommand.Execute(args),
+    &quot;zess&quot;                     =&gt; ZessCommand.Execute(args),
+    &quot;serve&quot; or &quot;dev&quot;           =&gt; ServeCommand.Execute(args),
+    &quot;preview&quot;                  =&gt; ServeCommand.ExecutePreview(args),
+    &quot;init&quot;                     =&gt; InitCommand.Execute(args),
+    &quot;clean&quot;                    =&gt; CleanCommand.Execute(args),
+    &quot;--version&quot; or &quot;-v&quot;        =&gt; ShowVersion(),
+    &quot;--help&quot; or &quot;-h&quot; or &quot;help&quot; =&gt; PrintHelp(),
+    _                          =&gt; UnknownCommand(command)
+};
+</code></pre>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    命令
+                  </th>
+                  <th>
+                    别名
+                  </th>
+                  <th>
+                    作用
+                  </th>
+                  <th>
+                    实现
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>zest build [path]</code>
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    一次性构建
+                  </td>
+                  <td>
+                    <code>Command/BuildCommand.cs:15</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest serve</code>
+                  </td>
+                  <td>
+                    <code>zest dev</code>
+                  </td>
+                  <td>
+                    构建 + 开发服务器 + 热重载
+                  </td>
+                  <td>
+                    <code>Command/ServeCommand.cs:19</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest preview</code>
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    只服务已有 <code>_site</code> ，不构建
+                  </td>
+                  <td>
+                    <code>Command/ServeCommand.cs:70</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest init [path]</code>
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    脚手架（内嵌 starter 或 <code>--empty</code> ）
+                  </td>
+                  <td>
+                    <code>Command/InitCommand.cs:30</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest clean [path]</code>
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    清缓存 / 清输出
+                  </td>
+                  <td>
+                    <code>Command/CleanCommand.cs:27</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest zess &lt;in&gt; [-o out]</code>
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    独立编译 <code>.zess</code>
+                  </td>
+                  <td>
+                    <code>Command/ZessCommand.cs:14</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest --help</code>
+                    / <code>-h</code>
+                  </td>
+                  <td>
+                    <code>help</code>
+                  </td>
+                  <td>
+                    帮助（文案来自 <code>help.toml</code> ）
+                  </td>
+                  <td>
+                    <code>Program.cs:65</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest --version</code>
+                    / <code>-v</code>
+                  </td>
+                  <td>
+                    —
+                  </td>
+                  <td>
+                    版本横幅
+                  </td>
+                  <td>
+                    <code>Program.cs:59</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <blockquote>
+              <p>
+                <code>-v</code>
+                的语义取决于位置： <strong>首个参数</strong> 是 version；作为子命令参数时是 <code>--verbose</code> （ <code>CliParser.TryReadCommonOption</code> ）。
+              </p>
+            </blockquote>
+            <h3 id="section-2">
+              退出码
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    码
+                  </th>
+                  <th>
+                    含义
+                  </th>
+                  <th>
+                    位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>0</code>
+                  </td>
+                  <td>
+                    成功（含 <code>--help</code> 、 <code>--version</code> ）
+                  </td>
+                  <td>
+                    各命令
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>1</code>
+                  </td>
+                  <td>
+                    参数错误、配置错误、构建失败、未捕获异常
+                  </td>
+                  <td>
+                    <code>Program.cs:42-49</code>
+                    、 <code>BuildCommand.cs:80</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              未捕获异常统一在 <code>Main</code> 兜底：先 <code>BuildAnimator.Restore()</code> （进度动画会临时替换 <code>Console.Out/Error</code> ），再 <code>LogWriter.Error</code> ，返回 1。
+            </p>
+            <hr />
+            <h2 id="section-3">
+              2.2 通用选项
+            </h2>
+            <p>
+              每个命令都接受（ <code>CliParser.TryReadCommonOption</code> ）：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    选项
+                  </th>
+                  <th>
+                    效果
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>--verbose</code>
+                    / <code>-v</code>
+                  </td>
+                  <td>
+                    日志级别强制为 <code>Debug</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>--quiet</code>
+                    / <code>-q</code>
+                  </td>
+                  <td>
+                    日志级别强制为 <code>Warn</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>--help</code>
+                    / <code>-h</code>
+                  </td>
+                  <td>
+                    打印该命令帮助（来自 <code>help.toml</code> ），退出 0
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <strong>未知选项一律报错</strong>
+              ，不静默忽略（ <code>CliParser.cs:9-11</code> 的设计说明）：静默丢弃与&quot;参数没生效&quot;无法区分。
+            </p>
+            <hr />
+            <h2 id="zest-build">
+              2.3 <code>zest build</code>
+            </h2>
+            <pre><code class="language-bash">zest build                       # 在当前项目构建
+zest build ./mysite              # 指定项目目录（内部 Directory.SetCurrentDirectory）
+zest build --no-incremental      # 本次强制全量重建
+zest build --watch               # 构建后常驻监听，变更即重建
+</code></pre>
+            <p>
+              流程（ <code>BuildCommand.cs</code> ）：
+            </p>
+            <ol>
+              <li>
+                <code>CliParser.ParseBuild</code>
+                解析； <code>--help</code> 提前返回。
+              </li>
+              <li>
+                <code>path</code>
+                存在性检查 → <code>Directory.SetCurrentDirectory</code> （ <code>:35-44</code> ）。
+              </li>
+              <li>
+                <code>ConfigLoader.Load()</code>
+                ； <code>ConfigException</code> 打印后返回 1（ <code>:46-55</code> ）。
+              </li>
+              <li>
+                <code>--no-incremental</code>
+                → <code>config.WithIncrementalBuild(false)</code> （ <strong>只影响本次</strong> ， <code>:58-59</code> ）。
+              </li>
+              <li>
+                <code>LogWriter.Configure(...)</code>
+                （配置值 + CLI 覆盖， <code>:62</code> ）。
+              </li>
+              <li>
+                <code>new BuildDriver().Execute(config)</code>
+                → <code>BuildDriver.PrintResult</code> 。
+              </li>
+              <li>
+                <code>--watch</code>
+                → <code>BuildWatcher.StartWatcher(config)</code> 并阻塞到 Ctrl+C（ <code>:73-78</code> ）。
+              </li>
+              <li>
+                <code>finally { FsiSession.shutdown(); }</code>
+                —— <strong>必须</strong> 杀掉常驻的 <code>dotnet fsi</code> 子进程，否则终端被占用（ <code>:82-88</code> ）。
+              </li>
+            </ol>
+            <p>
+              <code>BuildDriver.Execute(config, forceRefresh)</code>
+              （ <code>Runtime/BuildDriver.cs:26</code> ）：
+            </p>
+            <ul>
+              <li>
+                <code>forceRefresh = true</code>
+                时先 <code>IncrementalCache.clearDiskCache(outDir)</code> + <code>EngineHost.clearCaches()</code> ；
+              </li>
+              <li>
+                启动 <code>BuildAnimator</code> （80ms 轮询 <code>BuildProgress</code> 画进度）；
+              </li>
+              <li>
+                调 <code>BuildRunner.execute</code> ；异常时构造错误 <code>BuildResult</code> 后再抛。
+              </li>
+            </ul>
+            <p>
+              <code>BuildWatcher</code>
+              （ <code>Runtime/BuildWatcher.cs:69</code> ）复用 <code>ContentWatcher</code> ，因此 <strong><code>build --watch</code>与<code>serve</code>监听同一批文件</strong> ；每次重建前重新读 <code>_config.toml</code> （ <code>:95-96</code> ），配置写错则沿用旧配置并报错（ <code>:112-123</code> ）。
+            </p>
+            <hr />
+            <h2 id="zest-serve">
+              2.4 <code>zest serve</code> （开发服务器）
+            </h2>
+            <pre><code class="language-bash">zest serve --port 4000 --host 0.0.0.0 --open --spa --dir
+</code></pre>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    选项
+                  </th>
+                  <th>
+                    语义
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>--port</code>
+                    / <code>-p</code>
+                  </td>
+                  <td>
+                    覆盖 <code>[site] dev_server_port</code> （ <code>ServeCommand.cs:41-44</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>--host</code>
+                  </td>
+                  <td>
+                    监听地址，默认 <code>localhost</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>--open</code>
+                    / <code>-o</code>
+                  </td>
+                  <td>
+                    启动后打开浏览器
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>--spa</code>
+                  </td>
+                  <td>
+                    未命中路径回退到 <code>index.html</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>--dir</code>
+                  </td>
+                  <td>
+                    允许目录列表
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>DevServer</code>
+              （ <code>Runtime/DevServer.cs:15</code> ）的启动顺序：
+            </p>
+            <ol>
+              <li>
+                <code>OnStarted</code>
+                → <code>StartFileWatcher</code> （ <code>:85-92</code> ）；
+              </li>
+              <li>
+                <strong>强制全量构建</strong>
+                （ <code>forceRefresh: true</code> ， <code>:57</code> ）——注释说明：避免沿用上次运行留下的增量缓存，导致&quot;刚启动就缺页&quot;；
+              </li>
+              <li>
+                <code>LiveReloadHub</code>
+                在 <code>[site] live_reload_port</code> （默认 35729）启动 WebSocket；端口占用 <strong>不致命</strong> ，注入脚本会退回 SSE（ <code>:60-62</code> ）；
+              </li>
+              <li>
+                每次重建前：检测 <code>Zest.Compiler.dll</code> 是否被替换（ <code>IncrementalCache.hasEngineChanged</code> ）→ 变则清缓存全量重建；输出目录被外部删除则重建； <code>EngineHost.clearCaches()</code> 让布局/包含改动立即生效（ <code>:98-117</code> ）；
+              </li>
+              <li>
+                重建串行化（ <code>_rebuildLock</code> ），CSS-only 变更只广播样式注入（ <code>:127-130</code> ）。
+              </li>
+            </ol>
+            <p>
+              <strong>开发期的特殊能力</strong>
+              ：请求 <code>.zess</code> 时 <strong>即时编译</strong> 返回 CSS，而不是要求先构建（ <code>TryHandleSpecialFile</code> ， <code>:67-72</code> ）。
+            </p>
+            <p>
+              <strong>相关配置</strong>
+              ： <code>[site] dev_server_port</code> （默认 8080）、 <code>[site] live_reload_port</code> （默认 35729）。
+            </p>
+            <hr />
+            <h2 id="zest-preview">
+              2.5 <code>zest preview</code>
+            </h2>
+            <pre><code class="language-bash">zest preview --port 4000 --watch --livereload
+</code></pre>
+            <ul>
+              <li>
+                直接服务 <code>_site</code> ， <strong>不做初始构建</strong> （ <code>ServeCommand.cs:70-108</code> ）。
+              </li>
+              <li>
+                <code>--watch</code>
+                ：文件变更触发增量重建； <code>--livereload</code> ：额外启动 WebSocket + SSE（ <code>PreviewServer.cs</code> 中 <code>EnableSse =&gt; _liveReload</code> ）。
+              </li>
+              <li>
+                端口来自 <code>--port</code> （默认 8080）， <strong>不读</strong> <code>dev_server_port</code> 。
+              </li>
+            </ul>
+            <blockquote>
+              <p>
+                与 <code>serve</code> 的差异只有一个：有没有&quot;首次构建 + 即时 <code>.zess</code> 编译&quot;。 <code>serve</code> 用 <code>dev_server_port</code> ， <code>preview</code> 用 <code>--port</code> 。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="zest-init">
+              2.6 <code>zest init</code>
+            </h2>
+            <pre><code class="language-bash">zest init            # 内嵌 starter（含示例内容/布局/样式）
+zest init ./blog     # 指定目录
+zest init --empty    # 只建空目录骨架
+</code></pre>
+            <ul>
+              <li>
+                模板以 <code>EmbeddedResource</code> 打进 CLI（ <code>LogicalName</code> 前缀 <code>Zest.Cli.Starter.</code> ， <code>InitCommand.cs:17-18</code> ），因此 <code>dotnet tool install</code> 后无需磁盘模板。
+              </li>
+              <li>
+                目录非空时 <strong>交互确认</strong> ，拒绝则返回 1（ <code>:56-66</code> ）。
+              </li>
+              <li>
+                <code>--empty</code>
+                会写 <code>content/index.md</code> 、 <code>_layouts/default.zeta</code> 、 <code>_includes/</code> 、 <code>assets/</code> （ <code>:86-119</code> ）。
+              </li>
+              <li>
+                复制时跳过 <code>.git/.svn/.hg/bin/obj/node_modules</code> ，并以 <strong>无 BOM UTF-8</strong> 写入（ <code>:21-28</code> ）。
+              </li>
+            </ul>
+            <p>
+              starter 的真实内容见 <code>src/Zest.Cli/Starter/**</code> ，第 10 章直接引用它作为示例。
+            </p>
+            <hr />
+            <h2 id="zest-clean">
+              2.7 <code>zest clean</code>
+            </h2>
+            <pre><code class="language-bash">zest clean                 # 默认清缓存 + 清输出
+zest clean --cache         # 只清缓存
+zest clean --output        # 只清输出目录
+zest clean ./mysite --cache
+</code></pre>
+            <ul>
+              <li>
+                缓存文件名列表含历史格式（ <code>.zest-cache.log</code> 、 <code>.zest-cache.toml</code> 、 <code>.zest-cache.json</code> 、 <code>.zess-cache</code> 等），在 <strong>项目根与输出目录</strong> 两处查找（ <code>CleanCommand.cs:18-25/124-148</code> ）。
+              </li>
+              <li>
+                输出目录来自配置；配置损坏时回退 <code>_site</code> 并告警（ <code>:96-104</code> ）—— <code>clean</code> 是&quot;坏项目的逃生舱&quot;，不能因为它失败。
+              </li>
+              <li>
+                递归删除前再次校验&quot;严格位于项目内且不等于项目根&quot;（ <code>:165-170</code> ）。
+              </li>
+              <li>
+                文件被占用只报错不抛异常（ <code>:177-182</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="zest-zess">
+              2.8 <code>zest zess</code>
+            </h2>
+            <pre><code class="language-bash">zest zess assets/main.zess                 # → assets/main.css
+zest zess assets/main.zess -o dist/app.css
+zest zess assets/main.zess --map           # 额外写 app.css.map
+</code></pre>
+            <p>
+              实现（ <code>ZessCommand.cs:47-68</code> ）：读文件 → <code>Zess.processText</code> （或 <code>processTextWithMap</code> 返回 <code>(css, map)</code> ）→ 写目标文件。
+            </p>
+            <blockquote>
+              <p>
+                参数错误（无输入、文件不存在）抛 <code>ArgumentException</code> / <code>FileNotFoundException</code> ，由 <code>Program.Main</code> 兜底打印为 <code>Fatal error: ...</code> ，退出码 1。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="section-4">
+              2.9 运行时组件表
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    组件
+                  </th>
+                  <th>
+                    职责
+                  </th>
+                  <th>
+                    位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>BuildDriver</code>
+                  </td>
+                  <td>
+                    包一层 <code>BuildRunner</code> ：强制刷新、动画、结果打印
+                  </td>
+                  <td>
+                    <code>Runtime/BuildDriver.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>BuildAnimator</code>
+                  </td>
+                  <td>
+                    80ms 轮询 <code>BuildProgress</code> 绘制/停止进度条
+                  </td>
+                  <td>
+                    <code>Runtime/BuildAnimator.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>LogWriter</code>
+                  </td>
+                  <td>
+                    4 级日志（Debug/Info/Warn/Error）+ 文件镜像 + 时间戳 + 模块标签
+                  </td>
+                  <td>
+                    <code>Runtime/LogWriter.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>ContentWatcher</code>
+                  </td>
+                  <td>
+                    <code>FileSystemWatcher</code>
+                    封装：300ms 去抖、1s 上限、64KB 缓冲、CSS-only 判定
+                  </td>
+                  <td>
+                    <code>Runtime/ContentWatcher.cs:28</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>BuildWatcher</code>
+                  </td>
+                  <td>
+                    <code>build --watch</code>
+                    的常驻循环
+                  </td>
+                  <td>
+                    <code>Runtime/BuildWatcher.cs:67</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>DevServer</code>
+                  </td>
+                  <td>
+                    开发服务器：首建 + 监听 + 增量重建 + 热重载 + 即时 <code>.zess</code>
+                  </td>
+                  <td>
+                    <code>Runtime/DevServer.cs:15</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>PreviewServer</code>
+                  </td>
+                  <td>
+                    静态预览：可选 watch / livereload
+                  </td>
+                  <td>
+                    <code>Runtime/PreviewServer.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>HttpServerBase</code>
+                  </td>
+                  <td>
+                    <code>HttpListener</code>
+                    基类：静态文件、SSE、SPA 回退、目录列表、错误页
+                  </td>
+                  <td>
+                    <code>Runtime/HttpServerBase.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>LiveReloadHub</code>
+                  </td>
+                  <td>
+                    WebSocket 广播 + SSE 回退，注入客户端脚本
+                  </td>
+                  <td>
+                    <code>Runtime/LiveReloadHub.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>PathMapper</code>
+                  </td>
+                  <td>
+                    URL → 磁盘路径（防目录穿越）
+                  </td>
+                  <td>
+                    <code>Runtime/PathMapper.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>MimeMapper</code>
+                  </td>
+                  <td>
+                    扩展名 → Content-Type
+                  </td>
+                  <td>
+                    <code>Runtime/MimeMapper.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>ErrorPage</code>
+                    / <code>HttpResponses</code>
+                  </td>
+                  <td>
+                    404/500 页面与响应辅助
+                  </td>
+                  <td>
+                    同名文件
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>DirectoryListing</code>
+                  </td>
+                  <td>
+                    <code>--dir</code>
+                    的目录索引 HTML
+                  </td>
+                  <td>
+                    <code>Runtime/DirectoryListing.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>ExcludedPaths</code>
+                  </td>
+                  <td>
+                    监听时忽略的目录名（输出目录、 <code>.git</code> 等）
+                  </td>
+                  <td>
+                    <code>Runtime/ExcludedPaths.cs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>HelpRenderer</code>
+                  </td>
+                  <td>
+                    从内嵌 <code>help.toml</code> 读命令/选项文案
+                  </td>
+                  <td>
+                    <code>Cli/HelpRenderer.cs</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>ContentWatcher</code>
+              的三个关键参数（源码注释 <code>:15-27</code> ）：缓冲 64KB（默认 8KB 在大项目会丢事件）、去抖 300ms/上限 1s（持续写入不会饿死重建）、CSS-only 批量则回调 <code>cssOnly=true</code> 。
+            </p>
+            <p>
+              监听扩展名集合来自编译器常量而非手写清单（ <code>BuildWatcher.cs:17-56</code> ），包含 <code>.fsx/.md/.markdown/.html/.htm/.zeta/.njk/.css/.zess/.js/.toml</code> 与图片字体。 <strong>注意</strong> <code>page.zest.fsx</code> 的扩展名是 <code>.fsx</code> ，所以 <code>.fsx</code> 覆盖了它。
+            </p>
+            <hr />
+            <h2 id="section-5">
+              2.10 配置加载与项目根解析
+            </h2>
+            <pre><code class="language-csharp">// Runtime/BuildDriver 之外，所有命令都走 ConfigLoader
+SiteConfig ConfigLoader.Load(string? projectPath = null)   // Config/ConfigLoader.cs:42
+</code></pre>
+            <ol>
+              <li>
+                <strong>找根</strong>
+                ： <code>RootFinder.Find(hint)</code> （ <code>Config/RootFinder.cs:21</code> ）从 hint（或当前目录）向上找 <code>_config.toml</code> 或 <code>content/</code> ； <strong>找不到就返回起点</strong> ——&quot;任何目录都能建站&quot;是刻意设计（注释 <code>:15-19</code> ）。
+              </li>
+              <li>
+                <strong>缓存</strong>
+                ：路径 + 文件 mtime 都不变才复用解析结果； <strong>失败从不缓存</strong> ，修正文件后无需重启（ <code>ConfigLoader.cs:51-82</code> ）。
+              </li>
+              <li>
+                <strong>边界校验</strong>
+                ： <code>[build] output</code> 必须严格在项目内且不等于项目根，否则抛 <code>ConfigException</code> （ <code>:151-169</code> ）。
+              </li>
+              <li>
+                <code>_config.toml</code>
+                完全可选；缺失时全部走 <code>SiteConfigDefaults.create()</code> （ <code>:57-58</code> ）。
+              </li>
+            </ol>
+            <p>
+              配置键的完整清单见 <a href="/zest/11-configuration/">第 11 章</a> 。
+            </p>
+            <hr />
+            <h2 id="section-6">
+              2.11 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong><code>zest build &lt;path&gt;</code>会改变进程工作目录</strong>
+                （ <code>Directory.SetCurrentDirectory</code> ）。同一进程内后续逻辑都以此为根；这也是 <code>BuildRunner</code> 用 <code>Directory.GetCurrentDirectory()</code> 的原因。
+              </li>
+              <li>
+                <strong><code>clean</code>与<code>build</code>的路径校验是两套实现</strong>
+                （ <code>ConfigLoader.ValidatedOutputDir</code> vs <code>CleanCommand.IsInsideProject</code> ），改其一请同时检查另一处。
+              </li>
+              <li>
+                <strong><code>serve</code>的首次构建是强制的全量</strong>
+                ，即使配置了增量；这是刻意行为，不要&quot;优化&quot;掉。
+              </li>
+              <li>
+                <strong>热重载端口与 HTTP 端口分开</strong>
+                （ <code>live_reload_port</code> ），跨设备调试需同时放行两个端口。
+              </li>
+              <li>
+                <strong><code>build --watch</code>不会重启<code>dotnet fsi</code></strong>
+                ；改了 <code>_prebuild.fsx</code> 会触发重建并重跑脚本，但 FSI 进程本身复用（ <code>FsiRunner.resetSession</code> 负责重置）。
+              </li>
+              <li>
+                <strong>不要在<code>Program.Main</code>之外新增命令分发</strong>
+                ：帮助文案、 <code>--help</code> 、退出码都依赖 <code>help.toml</code> 与 <code>Program</code> 的单一 switch。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

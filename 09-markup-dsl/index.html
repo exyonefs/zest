@@ -1,0 +1,1379 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 9 章 面向作者的 DSL：Zest.Markup · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 9 章 面向作者的 DSL：Zest.Markup">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/09-markup-dsl/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/09-markup-dsl/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="dslzest.markup">
+              第 9 章 面向作者的 DSL： <code>Zest.Markup</code>
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：写 <code>.zest.fsx</code> 页面与 F# 布局的主题作者、维护 Starter 模板的人。 <strong>代码</strong> ： <code>src/Zest.Markup/**</code> （17 个编译单元， <code>Zest.Markup.fsproj:9-35</code> ）。 <strong>核心事实</strong> ：这是 <strong>字符串 DSL</strong> —— 每个 builder 返回 <code>string</code> ， <code>render</code> 直接打印到 stdout；stdout 就是页面正文。它 <strong>不复用</strong> 第 8 章的 <code>HtmlNode</code> 树（只有 <code>Values.md</code> 内部借用了 <code>HtmlWriter.renderNode</code> ）。
+            </p>
+            <hr />
+            <h2 id="section">
+              9.1 项目结构
+            </h2>
+            <p>
+              <code>Zest.Markup.fsproj:5-6</code>
+              说明：F# 自上而下编译，下面的顺序就是依赖顺序。
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    编译单元
+                  </th>
+                  <th>
+                    目录
+                  </th>
+                  <th>
+                    职责
+                  </th>
+                  <th>
+                    AutoOpen
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>Dsl/Context.fs</code>
+                  </td>
+                  <td>
+                    Dsl
+                  </td>
+                  <td>
+                    读 <code>context.json</code> ，暴露 <code>Pages</code> / <code>Includes</code> / <code>SiteData</code>
+                  </td>
+                  <td>
+                    否（ <code>module Context</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Dsl/Dsl.fs</code>
+                  </td>
+                  <td>
+                    Dsl
+                  </td>
+                  <td>
+                    元素构造器（返回 <code>string</code> ）+ <code>render</code>
+                  </td>
+                  <td>
+                    是 <code>:7</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Dsl/DslSugar.fs</code>
+                  </td>
+                  <td>
+                    Dsl
+                  </td>
+                  <td>
+                    控制流、集合、字符串、i18n、函数工具
+                  </td>
+                  <td>
+                    是 <code>:19</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Dsl/ContentGuard.fs</code>
+                  </td>
+                  <td>
+                    Dsl
+                  </td>
+                  <td>
+                    空值守卫、校验注释、调试输出
+                  </td>
+                  <td>
+                    否 <code>:9</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Primitives/Text.fs</code>
+                  </td>
+                  <td>
+                    Primitives
+                  </td>
+                  <td>
+                    <code>slugify</code>
+                    / <code>truncate</code> / <code>readingTime</code> / <code>wordCount</code> / <code>excerpt</code>
+                  </td>
+                  <td>
+                    否 <code>:10</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Primitives/Dates.fs</code>
+                  </td>
+                  <td>
+                    Primitives
+                  </td>
+                  <td>
+                    日期格式化、 <code>now</code> 、URL 编解码
+                  </td>
+                  <td>
+                    否 <code>:13</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Primitives/Sequences.fs</code>
+                  </td>
+                  <td>
+                    Primitives
+                  </td>
+                  <td>
+                    <code>range</code>
+                    / <code>repeat</code> / <code>urlJoin</code> / <code>sortBy</code> / <code>flatMap</code> 等
+                  </td>
+                  <td>
+                    否 <code>:12</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Primitives/Values.fs</code>
+                  </td>
+                  <td>
+                    Primitives
+                  </td>
+                  <td>
+                    <code>md</code>
+                    / <code>js</code> / <code>jsonBlock</code> / <code>parseToml</code> / <code>parseYaml</code> /文件读写
+                  </td>
+                  <td>
+                    否 <code>:12</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Css/Stylesheet.fs</code>
+                  </td>
+                  <td>
+                    Css
+                  </td>
+                  <td>
+                    <code>CssDecl</code>
+                    / <code>CssRule</code> 、 <code>stylesheet { }</code> CE、属性函数、 <code>Selectors</code>
+                  </td>
+                  <td>
+                    是 <code>:47</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Css/Validator.fs</code>
+                  </td>
+                  <td>
+                    Css
+                  </td>
+                  <td>
+                    CSS 校验（ <code>validateCss</code> ）
+                  </td>
+                  <td>
+                    否 <code>:35</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Css/Scoper.fs</code>
+                  </td>
+                  <td>
+                    Css
+                  </td>
+                  <td>
+                    作用域化 CSS（ <code>scopedStyleBlock</code> ）
+                  </td>
+                  <td>
+                    否 <code>:15</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Css/InlineStyle.fs</code>
+                  </td>
+                  <td>
+                    Css
+                  </td>
+                  <td>
+                    内联/关键 CSS（ <code>styleZess</code> / <code>criticalCss</code> ）
+                  </td>
+                  <td>
+                    是 <code>:28</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Component/Components.fs</code>
+                  </td>
+                  <td>
+                    Component
+                  </td>
+                  <td>
+                    表单组件、 <code>container</code> / <code>card</code> / <code>alert</code> / <code>btn*</code>
+                  </td>
+                  <td>
+                    是 <code>:7</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Component/Compound.fs</code>
+                  </td>
+                  <td>
+                    Component
+                  </td>
+                  <td>
+                    <code>mediaObject</code>
+                    / <code>cardComponent</code> / <code>heroSection</code> / <code>cardGrid</code>
+                  </td>
+                  <td>
+                    是 <code>:7</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Query/Collections.fs</code>
+                  </td>
+                  <td>
+                    Query
+                  </td>
+                  <td>
+                    站点页面查询、分页、分组
+                  </td>
+                  <td>
+                    是 <code>:9</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Metadata/Seo.fs</code>
+                  </td>
+                  <td>
+                    Metadata
+                  </td>
+                  <td>
+                    meta / OG / Twitter / canonical
+                  </td>
+                  <td>
+                    否 <code>:10</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Metadata/Feeds.fs</code>
+                  </td>
+                  <td>
+                    Metadata
+                  </td>
+                  <td>
+                    RSS / Atom / Sitemap XML
+                  </td>
+                  <td>
+                    否 <code>:10</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <strong>依赖方向</strong>
+              ： <code>Zest.Markup</code> → <code>Zest.Compiler</code> （ <code>:45</code> 的 <code>ProjectReference</code> ），反向不成立。注释 <code>:41-44</code> 说明原因： <code>md</code> 需要 <code>Zest.Compiler.Html.Markdown.toHtml</code> ，而 FSI 隔离只复制 <code>Zest.Markup.dll</code> ， <code>Zest.Compiler.dll</code> 从 app base 目录解析，避免加载第二份 <code>FSharp.Core</code> 。
+            </p>
+            <hr />
+            <h2 id="section-1">
+              9.2 脚本里实际能用到哪些符号
+            </h2>
+            <p>
+              引擎注入的前导代码（ <code>FsiRunner.buildPreamble</code> ， <code>Execution/FsiRunner.fs:83-116</code> ）已经做了这些 <code>open</code> ：
+            </p>
+            <pre><code class="language-fsharp">open Zest.Markup                      // 触发所有 [&lt;AutoOpen&gt;]：Dsl DslSugar Stylesheet InlineStyle Components Compound Collections
+open Zest.Markup.Dsl
+open Zest.Markup.Components
+open Zest.Markup.DslSugar
+open Zest.Markup.Collections
+open Zest.Markup.Values               // 非 AutoOpen，必须显式
+open Zest.Markup.Seo                  // 非 AutoOpen
+open Zest.Markup.Feeds                // 非 AutoOpen
+</code></pre>
+            <p>
+              此外还有 <code>open System</code> / <code>System.Text.RegularExpressions</code> / <code>System.Collections.Generic</code> （ <code>FsiRunner.fs:94-96</code> ），以及一个内建的 <code>consoleLog</code> 函数（ <code>:115</code> ，写 stderr）。
+            </p>
+            <p>
+              因此 <code>.zest.fsx</code> 里可以直接用 <code>div</code> / <code>p</code> / <code>text</code> / <code>md</code> / <code>seoHead</code> / <code>rssXml</code> / <code>styles…</code> / <code>page { }</code> ， <strong>不需要自己<code>open</code></strong> 。F# 布局（ <code>buildLayoutPreamble:255-282</code> ）注入的是同一份列表。
+            </p>
+            <p>
+              需要注意的口径差异：仓库根 <code>README.md</code> 说「 <code>open Zest.Markup</code> 就够」，这对 <code>Dsl</code> / <code>DslSugar</code> / <code>Stylesheet</code> / <code>InlineStyle</code> / <code>Components</code> / <code>Compound</code> / <code>Collections</code> 成立，但 <code>Values</code> / <code>Seo</code> / <code>Feeds</code> 不是 <code>[&lt;AutoOpen&gt;]</code> ，必须显式 <code>open</code> —— 引擎的 preamble 就是在替你做这件事。
+            </p>
+            <p>
+              <code>Context</code>
+              不是 <code>[&lt;AutoOpen&gt;]</code> ，但 preamble 显式调了：
+            </p>
+            <pre><code class="language-fsharp">Zest.Markup.Context.ensure(@&quot;&lt;context.json&gt;&quot;) |&gt; ignore   // FsiRunner.fs:100
+</code></pre>
+            <hr />
+            <h2 id="render">
+              9.3 <code>render</code> ：唯一的输出约定
+            </h2>
+            <pre><code class="language-fsharp">Dsl.render (nodes: string list) : unit = printf &quot;%s&quot; (String.concat &quot;\n&quot; nodes)   // Dsl.fs:396
+</code></pre>
+            <ul>
+              <li>
+                <strong>打印到 stdout，不返回字符串</strong>
+                。求值器把整个 FSI stdout 当页面正文（第 7 章）。
+              </li>
+              <li>
+                节点之间插 <code>\n</code> ， <strong>末尾不加换行</strong> 。
+              </li>
+              <li>
+                Starter 实际用的是 <code>printfn &quot;%s&quot; body</code> （ <code>Zest.Cli/Starter/content/index.zest.fsx:55</code> ），它比 <code>render</code> 多一个尾换行，对 HTML 无影响。 <code>render [ … ]</code> 是等价写法，但在 Starter 里没有出现。
+              </li>
+              <li>
+                用 <code>// @layout default</code> 注解（front-matter 风格注释）让输出被布局包裹；不写就是裸正文。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="dsl">
+              9.4 <code>Dsl</code> ：元素层
+            </h2>
+            <p>
+              所有元素构造器都建立在这三个原语上（ <code>Dsl.fs:30-56</code> ）：
+            </p>
+            <pre><code class="language-fsharp">Dsl.htmlEncode (s: string) : string                                  // :13  &amp; &lt; &gt; &quot;
+Dsl.text  (s: string) : string = htmlEncode s                        // :20
+Dsl.raw   (s: string) : string = s                                   // :23
+Dsl.attr  (k: string) (v: string) : string = k=&quot;htmlEncode(v)&quot;       // :30
+Dsl.elem  (tag: string) (attrs: string list) (children: string list) // :34
+Dsl.voidElem (tag: string) (attrs: string list)                      // :52
+</code></pre>
+            <p>
+              <code>voidElem</code>
+              （ <code>:48-56</code> ）有一个安全回退：tag 不在 <code>voidTags</code> （ <code>:43-46</code> ，与第 8 章 <code>HtmlWriter.voidTags</code> 同步）时 <strong>退化为<code>elem</code></strong> ，输出显式闭合标签 —— 否则 <code>&lt;script src=&quot;x&quot; /&gt;</code> 会让解析器把后续所有节点吞进 <code>&lt;script&gt;</code> 。
+            </p>
+            <p>
+              元素清单（按 <code>Dsl.fs</code> 分组）：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    分组
+                  </th>
+                  <th>
+                    符号
+                  </th>
+                  <th>
+                    行号
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    内联
+                  </td>
+                  <td>
+                    <code>a url ch</code>
+                    / <code>span</code> / <code>code</code> / <code>strong</code> / <code>em</code> / <code>small</code> / <code>mark</code> / <code>del</code> / <code>abbr title ch</code>
+                  </td>
+                  <td>
+                    <code>:59-67</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    void
+                  </td>
+                  <td>
+                    <code>img src alt</code>
+                    / <code>br ()</code> / <code>hr ()</code> / <code>wbr ()</code>
+                  </td>
+                  <td>
+                    <code>:70-72</code>
+                    、 <code>:123</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    块级
+                  </td>
+                  <td>
+                    <code>h1</code>
+                    … <code>h6</code> / <code>p</code> / <code>div</code> / <code>section</code> / <code>article</code> / <code>nav</code> / <code>header</code> / <code>footer</code> / <code>main</code> / <code>ul</code> / <code>ol</code> / <code>li</code> / <code>blockquote</code> / <code>pre</code>
+                  </td>
+                  <td>
+                    <code>:75-93</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    表格
+                  </td>
+                  <td>
+                    <code>table</code>
+                    <code>thead</code>
+                    <code>tbody</code>
+                    <code>tr</code>
+                    <code>th</code>
+                    <code>td</code>
+                  </td>
+                  <td>
+                    <code>:94-99</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    结构
+                  </td>
+                  <td>
+                    <code>dl</code>
+                    <code>dt</code>
+                    <code>dd</code>
+                    <code>aside</code>
+                    <code>figure</code>
+                    <code>figcaption</code>
+                    <code>address</code>
+                    <code>cite</code>
+                    <code>q</code>
+                    <code>sub</code>
+                    <code>sup</code>
+                    <code>kbd</code>
+                    <code>samp</code>
+                    <code>dfn</code>
+                    <code>ins</code>
+                    <code>b</code>
+                    <code>i</code>
+                    <code>u</code>
+                    <code>s</code>
+                    <code>time</code>
+                    <code>summary</code>
+                    <code>details</code>
+                    <code>dialog</code>
+                  </td>
+                  <td>
+                    <code>:102-129</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    表单
+                  </td>
+                  <td>
+                    <code>form action ch</code>
+                    / <code>input t n v</code> / <code>button</code> / <code>textarea</code> / <code>select</code> / <code>option</code> / <code>label for</code> / <code>inputText</code> … <code>inputRange</code>
+                  </td>
+                  <td>
+                    <strong><code>Component/Components.fs:12-61</code></strong>
+                    （ <code>Dsl.fs</code> 里没有表单元素）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    表单补充
+                  </td>
+                  <td>
+                    <code>fieldset</code>
+                    / <code>legend</code> / <code>progress</code> / <code>meter</code> / <code>output</code>
+                  </td>
+                  <td>
+                    <code>:132-145</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    媒体
+                  </td>
+                  <td>
+                    <code>video src ch</code>
+                    / <code>audio src ch</code> / <code>iframe src</code> / <code>canvas id ch</code> / <code>svg</code> / <code>picture</code> / <code>source src type</code> / <code>track</code> / <code>embed</code> / <code>param</code> / <code>object</code> <code>data type' ch</code>
+                  </td>
+                  <td>
+                    <code>:150-166</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    脚本/模板
+                  </td>
+                  <td>
+                    <code>noscript</code>
+                    / <code>template id ch</code> / <code>slot name ch</code> / <code>script src</code> / <code>scriptInline code</code> / <code>style css</code>
+                  </td>
+                  <td>
+                    <code>:169-203</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    文档
+                  </td>
+                  <td>
+                    <code>doctype</code>
+                    / <code>html</code> / <code>head</code> / <code>body</code> / <code>title</code> / <code>meta attrs</code> / <code>link rel href</code>
+                  </td>
+                  <td>
+                    <code>:188-194</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    类名变体
+                  </td>
+                  <td>
+                    <code>divClass</code>
+                    … <code>svgClass</code> 、 <code>imgClass</code> 、 <code>aClass</code> 、 <code>aHref</code> 、 <code>aBlank</code> 、 <code>codeBlock lang c</code>
+                  </td>
+                  <td>
+                    <code>:208-232</code>
+                    、 <code>:235-297</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>C</code>
+                    别名
+                  </td>
+                  <td>
+                    <code>divC</code>
+                    ≡ <code>divClass</code> 、 <code>aC</code> ≡ <code>aClass</code> 、 <code>imgC</code> ≡ <code>imgClass</code> …
+                  </td>
+                  <td>
+                    <code>:299-387</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    属性助手
+                  </td>
+                  <td>
+                    <code>cls</code>
+                    <code>id'</code>
+                    <code>role</code>
+                    <code>href</code>
+                    <code>src</code>
+                    <code>type'</code>
+                    <code>name'</code>
+                    <code>value'</code>
+                    <code>placeholder</code>
+                    <code>title'</code>
+                    <code>width'</code>
+                    <code>height'</code>
+                    <code>alt</code>
+                    <code>lang</code>
+                    <code>tabindex</code>
+                    <code>data' k v</code>
+                    <code>aria k v</code>
+                    <code>boolAttr name on</code>
+                  </td>
+                  <td>
+                    <code>:425-470</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    其它
+                  </td>
+                  <td>
+                    <code>htmlSafe</code>
+                    <code>attrSafe</code>
+                    <code>urlSafe</code>
+                    <code>jsSafe</code>
+                    <code>comment</code>
+                    <code>nbsp</code>
+                    <code>fragment</code>
+                    <code>fragmentLines</code>
+                    <code>attrsOf</code>
+                    <code>el</code>
+                    <code>elVoid</code>
+                    <code>showIf</code>
+                    <code>hideIf</code>
+                  </td>
+                  <td>
+                    <code>:390-496</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="title-vs-title">
+              命名冲突： <code>title</code> vs <code>title'</code>
+            </h3>
+            <p>
+              <code>Dsl.fs:192</code>
+              的 <code>title ch</code> 是 <code>&lt;title&gt;</code> 元素； <code>:447</code> 的 <code>title' v</code> 才是 <code>title=&quot;…&quot;</code> 属性。 <strong>同类还有<code>type'</code>/<code>name'</code>/<code>value'</code>/<code>id'</code>/<code>width'</code>/<code>height'</code></strong> —— 带撇号的一律是属性助手。
+            </p>
+            <h3 id="c-class">
+              <code>C ≡ Class</code>
+            </h3>
+            <p>
+              <code>Dsl.fs:305-312</code>
+              的注释是规范： <code>Zest.Markup</code> 里后缀 <code>C</code> <strong>等同</strong> <code>Class</code> ，两种拼写产出相同 HTML（ <code>divC</code> vs <code>divClass</code> ）。这是为兼容旧脚本保留的双写法。
+            </p>
+            <hr />
+            <h2 id="dslsugar">
+              9.5 <code>DslSugar</code> ：控制流与集合糖
+            </h2>
+            <p>
+              <code>DslSugar.fs</code>
+              全是 <code>string</code> 层面的助手（ <code>:20</code> 起），按用途分组：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    分组
+                  </th>
+                  <th>
+                    符号
+                  </th>
+                  <th>
+                    行号
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    拼接
+                  </td>
+                  <td>
+                    <code>yieldBlock</code>
+                    / <code>yieldInline</code> / <code>inline cond a b</code> / <code>defaultTo</code> / <code>coalesceStr</code> / <code>switchValue</code> / <code>matchCond</code> / <code>ifElse</code>
+                  </td>
+                  <td>
+                    <code>:26-72</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    迭代
+                  </td>
+                  <td>
+                    <code>eachWith items sep f</code>
+                    / <code>eachLine</code> / <code>eachInContainer tag</code> / <code>repeatStr</code> / <code>numberedList</code> / <code>forRange</code>
+                  </td>
+                  <td>
+                    <code>:78-99</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    包裹
+                  </td>
+                  <td>
+                    <code>wrapIn tag</code>
+                    / <code>addClass cls</code> / <code>addC</code>
+                  </td>
+                  <td>
+                    <code>:114-127</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    文本元素
+                  </td>
+                  <td>
+                    <code>divText</code>
+                    … <code>aTextC</code> 、 <code>ulFrom</code> / <code>olFrom</code>
+                  </td>
+                  <td>
+                    <code>:135-207</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    转换
+                  </td>
+                  <td>
+                    <code>str</code>
+                    / <code>intStr</code> / <code>floatStr fmt</code> / <code>boolStr</code> / <code>optStr</code> / <code>optOr</code> / <code>optMap</code> / <code>optWhen</code>
+                  </td>
+                  <td>
+                    <code>:213-239</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    连接
+                  </td>
+                  <td>
+                    <code>joinLines</code>
+                    / <code>joinComma</code> / <code>joinWith</code>
+                  </td>
+                  <td>
+                    <code>:245-251</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    列表
+                  </td>
+                  <td>
+                    <code>filterNotEmpty</code>
+                    / <code>takeFirst</code> / <code>skipFirst</code> / <code>chunk</code> / <code>intersperse</code>
+                  </td>
+                  <td>
+                    <code>:256-277</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    字符串
+                  </td>
+                  <td>
+                    <code>truncateStr</code>
+                    / <code>padRight</code> / <code>padLeft</code> / <code>pluralize</code> / <code>pluralizeWith</code> / <code>capitalize</code> / <code>titleize</code>
+                  </td>
+                  <td>
+                    <code>:285-315</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    i18n
+                  </td>
+                  <td>
+                    <code>t key</code>
+                    / <code>tLang key lang</code>
+                  </td>
+                  <td>
+                    <code>:334</code>
+                    、 <code>:355</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    pjax
+                  </td>
+                  <td>
+                    <code>pjaxScript ()</code>
+                  </td>
+                  <td>
+                    <code>:371</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    函数工具
+                  </td>
+                  <td>
+                    <code>tryCatch</code>
+                    / <code>asyncMap</code> / <code>debounce</code> / <code>throttle</code> / <code>memoize</code> / <code>tap</code> / <code>curry</code> / <code>uncurry</code> / <code>pipe2</code> / <code>pipe3</code>
+                  </td>
+                  <td>
+                    <code>:380-469</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    序列
+                  </td>
+                  <td>
+                    <code>flatten</code>
+                    / <code>interleave</code> / <code>zipWith</code> / <code>splitBy</code> / <code>startsWith</code> / <code>endsWith</code> / <code>contains</code> / <code>replaceAll</code>
+                  </td>
+                  <td>
+                    <code>:475-526</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>t</code>
+              的查找规则（ <code>:334-352</code> ）：先查 <code>siteData[&quot;locale.{site.language}.{key}&quot;]</code> ，未命中则在所有 <code>locale.*</code> 前缀键中找以 <code>.{key}</code> 结尾的，仍无则 <strong>返回 key 本身</strong> （不抛错，便于发现缺失翻译）。键是 <strong>扁平点号字符串</strong> ，与第 4 章的 locale 表展开一致。
+            </p>
+            <hr />
+            <h2 id="components-compound">
+              9.6 <code>Components</code> 与 <code>Compound</code>
+            </h2>
+            <p>
+              <code>Component/Components.fs</code>
+              （ <code>[&lt;AutoOpen&gt;]</code> ）：表单元素（ <code>:12-61</code> ）、 <code>container</code> / <code>row</code> / <code>col</code> / <code>card</code> / <code>badge</code> （ <code>:64-68</code> ）、 <code>alert*</code> （ <code>:71-75</code> ）、 <code>btn*</code> （ <code>:78-81</code> ）、 <code>each</code> / <code>opt</code> / <code>renderIf</code> / <code>renderOpt</code> （ <code>:92-96</code> ）、 <code>navLink</code> / <code>navList</code> / <code>breadcrumb</code> （ <code>:102-123</code> ）、 <code>tagBadges</code> / <code>badgeClass</code> （ <code>:129-137</code> ）、 <code>icon</code> / <code>figureResponsive</code> / <code>videoEmbed</code> （ <code>:143-163</code> ）、 <code>progressBar</code> / <code>meterBar</code> （ <code>:169-178</code> ）、 <code>socialLink</code> / <code>contactList</code> （ <code>:183-193</code> ）。
+            </p>
+            <p>
+              <code>Component/Compound.fs</code>
+              （ <code>[&lt;AutoOpen&gt;]</code> ， <code>:8</code> ）：四个组合件 —— <code>mediaObject</code> （ <code>:13</code> ）、 <code>cardComponent</code> （ <code>:23</code> ）、 <code>heroSection</code> （ <code>:33</code> ）、 <code>cardGrid items cardFn</code> （ <code>:43</code> ）。
+            </p>
+            <p>
+              注意 <code>Components.fs:85-90</code> 的注释： <code>figure</code> / <code>details</code> 这类与 <code>Dsl</code> 重名的组件 <strong>已被移除</strong> ，只保留 <code>Dsl</code> 的版本，避免「同一调用随 <code>open</code> 顺序而变意」。
+            </p>
+            <hr />
+            <h2 id="collections">
+              9.7 <code>Collections</code> ：站点级查询
+            </h2>
+            <p>
+              <code>Query/Collections.fs</code>
+              （ <code>[&lt;AutoOpen&gt;]</code> ） <strong>不读文件</strong> ，全部走 <code>Context.get ()</code> （ <code>Context.fs:124</code> ），即在 <code>_prebuild.fsx</code> 之后、本页求值之前冻结的 <code>context.json</code> 快照。
+            </p>
+            <pre><code class="language-fsharp">type PageInfo = {| url; title; date; slug; description; tags: string[]; author; category |}   // :17-25
+</code></pre>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    API
+                  </th>
+                  <th>
+                    语义
+                  </th>
+                  <th>
+                    行号
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>sitePages ()</code>
+                  </td>
+                  <td>
+                    全部页面
+                  </td>
+                  <td>
+                    <code>:28</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>recentPages n</code>
+                  </td>
+                  <td>
+                    按 <code>date</code> 降序，过滤空日期
+                  </td>
+                  <td>
+                    <code>:31</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pagesByTag</code>
+                    / <code>pagesByAllTags</code> / <code>pagesByAnyTag</code>
+                  </td>
+                  <td>
+                    标签筛选（大小写不敏感）
+                  </td>
+                  <td>
+                    <code>:38</code>
+                    、 <code>:253</code> 、 <code>:260</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pagesByDir</code>
+                    / <code>pagesByCollection</code>
+                  </td>
+                  <td>
+                    URL 目录 / 首段集合
+                  </td>
+                  <td>
+                    <code>:45</code>
+                    、 <code>:50</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pagesByYear</code>
+                    / <code>pagesByAuthor</code> / <code>pagesByCategory</code>
+                  </td>
+                  <td>
+                    字段筛选
+                  </td>
+                  <td>
+                    <code>:267</code>
+                    、 <code>:275</code> 、 <code>:282</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>allTags ()</code>
+                    / <code>allCollections ()</code>
+                  </td>
+                  <td>
+                    去重枚举
+                  </td>
+                  <td>
+                    <code>:55</code>
+                    、 <code>:62</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>searchPages q</code>
+                    / <code>searchPagesAdvanced pat</code>
+                  </td>
+                  <td>
+                    标题/描述子串 / 正则
+                  </td>
+                  <td>
+                    <code>:69</code>
+                    、 <code>:319</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>includePartial name</code>
+                  </td>
+                  <td>
+                    取 <code>context.Includes[name]</code>
+                  </td>
+                  <td>
+                    <code>:78</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>siteData key</code>
+                    / <code>siteSection prefix</code>
+                  </td>
+                  <td>
+                    读 <code>siteData</code>
+                  </td>
+                  <td>
+                    <code>:84</code>
+                    、 <code>:90</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>sortPagesBy field dir</code>
+                    / <code>pagesSortedBy</code>
+                  </td>
+                  <td>
+                    按字段排序
+                  </td>
+                  <td>
+                    <code>:99</code>
+                    、 <code>:290</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>filterPagesBy pred</code>
+                  </td>
+                  <td>
+                    任意谓词
+                  </td>
+                  <td>
+                    <code>:111</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>groupPagesByYear</code>
+                    / <code>ByMonth</code> / <code>groupPagesBy field</code>
+                  </td>
+                  <td>
+                    分组
+                  </td>
+                  <td>
+                    <code>:115</code>
+                    、 <code>:305</code> 、 <code>:202</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>relatedPages url n</code>
+                    / <code>relatedPagesByCategory</code>
+                  </td>
+                  <td>
+                    相关性
+                  </td>
+                  <td>
+                    <code>:125</code>
+                    、 <code>:338</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tagCloud minCount</code>
+                    / <code>tagCloudWeighted w</code>
+                  </td>
+                  <td>
+                    标签云
+                  </td>
+                  <td>
+                    <code>:141</code>
+                    、 <code>:355</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>getPage url</code>
+                    / <code>getCollection name</code> / <code>pageCount ()</code>
+                  </td>
+                  <td>
+                    单点查询
+                  </td>
+                  <td>
+                    <code>:243</code>
+                    、 <code>:248</code> 、 <code>:75</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pagesLimit</code>
+                    / <code>pagesOffset</code>
+                  </td>
+                  <td>
+                    截取
+                  </td>
+                  <td>
+                    <code>:294</code>
+                    、 <code>:298</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              分页（11ty 风格）自成一组：
+            </p>
+            <pre><code class="language-fsharp">type Page&lt;'a&gt; = { items; pageNumber (1-based); totalPages; totalItems; hasPrev; hasNext; prevUrl; nextUrl }  // :153-162
+paginate (perPage: int) (urlFor: int -&gt; string) (items: 'a seq) : Page&lt;'a&gt; list                            // :167
+paginatePages (perPage) (urlFor)                                                                          // :186
+group (keyFn) (items) : (string * 'a list) list                                                           // :193
+where (prop: string) (value: string) (items: _ array)                                                      // :229
+</code></pre>
+            <blockquote>
+              <p>
+                与 <code>// @paginate</code> 的区别： <code>// @paginate N</code> 是 <strong>构建期</strong> 注解，由 <code>Build/PaginationGenerator</code> 把同一页面渲染多份并注入 <code>pagination</code> 绑定（第 3 章）； <code>Collections.paginate</code> 是 <strong>脚本内</strong> 手动切片，两者互不依赖。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="values">
+              9.8 <code>Values</code> ：内容与数据助手
+            </h2>
+            <p>
+              <code>Primitives/Values.fs</code>
+              （需显式 <code>open Zest.Markup.Values</code> ）：
+            </p>
+            <pre><code class="language-fsharp">Values.md (markdownText: string) : string          // :185  HtmlWriter 渲染的内联 HTML（先 dedent）
+Values.markdown / mdDedent                          // :189 / :192
+Values.js (code: string) : string                   // :197  &lt;script&gt; 包裹 + jsSafe
+Values.javascript / jsModule                        // :201 / :204
+Values.jsonBlock (name: string) (data: obj) : string// :217  &lt;script type=&quot;application/json&quot; id=...&gt;
+Values.dedent (text: string) : string               // :180
+Values.interp (template) (vars) / interpSafe        // :34 / :45   `{name}` 占位
+Values.readAllText / writeAllText / readAllLines    // :98 / :102 / :108
+Values.parseYaml / loadYaml / parseToml / loadToml  // :116 / :143 / :147 / :163
+Values.configGet key default cfg                    // :166
+Values.switchStr / condStr / chainCond / choose     // :17-29
+Values.takeN / skipN / filterBy / mapBy / groupBy   // :58-69
+Values.intersperseStr / zipLists / sum / avg / minVal / maxVal  // :77-91
+</code></pre>
+            <p>
+              <code>md</code>
+              （ <code>:185</code> ）是 F# 侧写 Markdown 的唯一入口： <code>Authoring.md</code> → <code>Markdown.toHtml</code> → 用 <code>HtmlWriter.renderNode</code> （ <code>:176</code> ）转成字符串。所以内联 Markdown 与第 8 章共用同一条 Markdig 管线与 URL 消毒。
+            </p>
+            <p>
+              <code>parseToml</code>
+              / <code>parseYaml</code> 返回 <code>Map&lt;string, string&gt;</code> （扁平）， <strong>不是</strong> 嵌套结构；嵌套表会被压成点号键或丢层级，读复杂数据请用 <code>page</code> / <code>siteData</code> 提供的对象图。
+            </p>
+            <hr />
+            <h2 id="seo-feeds">
+              9.9 <code>Seo</code> 与 <code>Feeds</code>
+            </h2>
+            <p>
+              <code>Metadata/Seo.fs</code>
+              （需显式 <code>open</code> ）：
+            </p>
+            <pre><code class="language-fsharp">Seo.metaTags title description url image siteName        // :19
+Seo.openGraphTags title description url image ogType     // :33
+Seo.twitterCardTags cardType title description image site// :48
+Seo.canonicalUrlTag url                                  // :60
+Seo.hreflangTag lang url                                 // :64
+type SeoPage = { url; title; description; image; siteName; … }   // :72
+Seo.openGraphHtml page / twitterCardHtml page card / canonicalUrl page / seoHead page siteName  // :84-102
+</code></pre>
+            <p>
+              <code>Metadata/Feeds.fs</code>
+              ：
+            </p>
+            <pre><code class="language-fsharp">type FeedItem = { … }      // :15
+type SitemapItem = { … }   // :23
+Feeds.rssXml   feedPath language siteTitle siteUrl siteDescription (pages: FeedItem[])   // :46
+Feeds.atomXml  feedPath language siteTitle siteUrl siteDescription authorName (pages)    // :86
+Feeds.sitemapXml baseUrl (pages: SitemapItem[])                                          // :126
+</code></pre>
+            <p>
+              Starter 的 <code>content/feed.zest.fsx</code> 、 <code>atom.zest.fsx</code> 、 <code>sitemap.zest.fsx</code> 是直接调用样例。以 <code>feed.zest.fsx</code> 为例（ <code>:7-27</code> ）：从 <code>Context.get().SiteData</code> 取 <code>site.base_url</code> （缺省 <code>https://example.com</code> ，末尾 <code>/</code> 会被裁掉）、筛 <code>p.date &lt;&gt; &quot;&quot;</code> 的页面、按日期降序映射成 <code>Feeds.FeedItem</code> ，最后 <code>printfn &quot;%s&quot; (Feeds.rssXml &quot;/feed.xml&quot; language siteTitle siteUrl siteDesc articles)</code> —— 第一个参数 <strong>必须与<code>// @permalink</code>一致</strong> （文件内 <code>:25-26</code> 的注释即此约定）。日期是字符串，RFC822 格式化在 <code>Feeds.fs:40</code> 内部完成。
+            </p>
+            <hr />
+            <h2 id="stylesheet-validator-scoper-inlinestyle">
+              9.10 样式层： <code>Stylesheet</code> / <code>Validator</code> / <code>Scoper</code> / <code>InlineStyle</code>
+            </h2>
+            <p>
+              与第 6 章的 <strong>Zess 文件编译器</strong> 完全不同：这里是 <strong>在 F# 里构造 CSS</strong> ，输出字符串。
+            </p>
+            <pre><code class="language-fsharp">type CssDecl = { Property: string; Value: string }          // Stylesheet.fs:25
+type CssRule = { Selector: string; Declarations: CssDecl list }  // :32
+</code></pre>
+            <h3 id="stylesheet">
+              9.10.1 `stylesheet
+            </h3>
+            <pre><code class="language-fsharp">type StylesheetBuilder() =            // :138
+    member _.Yield(rule) / Combine / Zero / Delay / For / Run → compileStylesheet
+let stylesheet = StylesheetBuilder()  // :156
+</code></pre>
+            <p>
+              用法（ <code>:150-155</code> 的文档注释即规范）：
+            </p>
+            <pre><code class="language-fsharp">open Zest.Markup.Stylesheet
+open Zest.Markup.Stylesheet.Selectors
+let css = stylesheet {
+    body [ bg &quot;#000&quot;; color &quot;#0f0&quot;; fontFamily &quot;monospace&quot; ]
+    hover &quot;a&quot; [ color &quot;#0ff&quot; ]
+    cls &quot;container&quot; [ maxWidth &quot;1200px&quot;; margin &quot;0 auto&quot; ]
+}
+</code></pre>
+            <p>
+              编译入口： <code>compileStylesheet</code> （ <code>:53</code> ）、 <code>compileStylesheetMinified</code> （ <code>:64</code> ）、 <code>compileStylesheetWithDiagnostics</code> （ <code>:86</code> ，返回 <code>CssCompileResult</code> 并把空规则记为 warning）。
+            </p>
+            <h3 id="section-2">
+              9.10.2 属性函数与选择器
+            </h3>
+            <ul>
+              <li>
+                <strong>属性函数</strong>
+                ： <code>bg</code> <code>bgColor</code> … <code>color</code> <code>fontSize</code> <code>width</code> <code>margin*</code> <code>padding*</code> <code>border*</code> … 从 <code>:161</code> 起按 CSS 分类铺开，全部是 <code>v -&gt; CssDecl</code> 。
+              </li>
+              <li>
+                <strong><code>Selectors</code>子模块</strong>
+                （ <code>:384</code> ）：
+                <ul>
+                  <li>
+                    元素选择器是 <strong>函数</strong> <code>CssDecl list -&gt; CssRule</code> （ <code>body</code> / <code>h1</code> / <code>a</code> … <code>:397-507</code> ）—— 因为 F# 没有 <code>Invoke</code> 应用语法，旧的 <code>Sel</code> 类被删除（ <code>:38-41</code> 注释）。
+                  </li>
+                  <li>
+                    <code>cls name</code>
+                    （ <code>:512</code> ）、 <code>id name</code> （ <code>:515</code> ）、 <code>attrSel</code> （ <code>:518</code> ）、 <code>selectors [&quot;h1&quot;;&quot;h2&quot;]</code> （ <code>:522</code> ）、 <code>rawSel</code> （ <code>:394</code> ）。
+                  </li>
+                  <li>
+                    伪类组合子： <code>hover &quot;a&quot; [...]</code> 、 <code>active</code> 、 <code>focus</code> 、 <code>focusVisible</code> 、 <code>firstChild</code> 、 <code>before</code> 、 <code>after</code> （ <code>:536-546</code> ）、 <code>nthChild n</code> （ <code>:548</code> ）。
+                  </li>
+                  <li>
+                    断点常量： <code>sm</code> / <code>md</code> / <code>lg</code> / <code>xl</code> （ <code>:555-558</code> ）。
+                  </li>
+                </ul>
+              </li>
+              <li>
+                <code>validateValue prop value</code>
+                （ <code>:104</code> ）：对长度类属性做「像不像合法长度」的启发式检查，返回 <code>Some msg</code> 而不是抛错。
+              </li>
+            </ul>
+            <h3 id="validator">
+              9.10.3 <code>Validator</code>
+            </h3>
+            <pre><code class="language-fsharp">Validator.setLevel / getLevel            // :40 / :44  全局级别（默认 Warn）
+Validator.validateDetailed (css: string) : CssValidationIssue list   // :272
+Validator.validateCss (css: string) : string                          // :302
+Validator.checkBrackets (css: string) : bool                          // :143
+</code></pre>
+            <p>
+              覆盖：已知属性名（ <code>knownProperties</code> ， <code>:47</code> ）、危险规则（ <code>:121</code> ）、颜色格式（ <code>:129-136</code> ）、声明格式（ <code>:231</code> ）、空规则（ <code>:258</code> ）。
+            </p>
+            <h3 id="scoper-inlinestyle">
+              9.10.4 <code>Scoper</code> / <code>InlineStyle</code>
+            </h3>
+            <pre><code class="language-fsharp">Scoper.generateScope () / applyScope scopeAttr css / applyScopeWithAttr scopeId css / scopedStyleBlock css   // :18 / :82 / :111 / :118
+InlineStyle.styleZess compiledCss        // :48   &lt;style&gt; + 已编译 CSS（空白输入返回 &quot;&quot;）
+InlineStyle.styleFromZess rules          // :59
+InlineStyle.styleFromZessMinified rules  // :70
+InlineStyle.styleCss css                 // :88
+InlineStyle.styleScoped css              // :105
+InlineStyle.styleScopedOnly css          // :113
+InlineStyle.inline inlineZess            // :124
+InlineStyle.styleExternal zessPath       // :136
+InlineStyle.styleInlineExternal zessPath // :151
+InlineStyle.criticalCss css selectors    // :175
+</code></pre>
+            <p>
+              <code>styleZess</code>
+              与 <code>Dsl.style</code> 的区别只在空输入：前者返回 <code>&quot;&quot;</code> （不产出空 <code>&lt;style&gt;</code> ），后者无此保护（ <code>Dsl.fs:203-205</code> 注释）。两者的 CSS 都经 <code>escapeRawTagClose &quot;style&quot;</code> 处理，含 <code>&lt;/style</code> 字面量不会截断文档。
+            </p>
+            <hr />
+            <h2 id="context">
+              9.11 <code>Context</code> ：脚本侧的数据入口
+            </h2>
+            <pre><code class="language-fsharp">type ZestContext(ctxFile: string) =       // Context.fs:25
+    member _.Pages    : {| url; title; date; slug; description; tags; author; category |}[]   // :61
+    member _.Includes : IDictionary&lt;string, string&gt;                                            // :82
+    member _.SiteData : IDictionary&lt;string, obj&gt;                                               // :87
+Context.set ctx      // :106
+Context.ensure ctxFile : ZestContext   // :111  按 (path, mtime) 缓存
+Context.get () : ZestContext           // :124  未初始化时 failwith
+</code></pre>
+            <p>
+              <code>jsonToNative</code>
+              （ <code>:35-59</code> ）：把 JSON 递归转成 <code>string</code> / <code>int64</code> / <code>float</code> / <code>bool</code> / <code>null</code> / <code>obj[]</code> / <code>IDictionary</code> 。这是为了让脚本能直接 <code>data.[k] &lt;&gt; &quot;&quot;</code> 、 <code>url.TrimEnd('/')</code> —— 早期泄漏 <code>JsonElement</code> 导致 <code>FS0001</code> （ <code>:30-34</code> 注释）。
+            </p>
+            <hr />
+            <h2 id="primitivestext-dates-sequences">
+              9.12 <code>Primitives</code> （Text / Dates / Sequences）
+            </h2>
+            <pre><code class="language-fsharp">Text.slugify / truncate n / stripHtml / readingTime / wordCount / excerpt n / titleCase / defaultValue / coalesce   // :13-66
+Dates.formatDate / formatDateCustom fmt / formatDateIso / formatDateRfc / dateAddDays / dateDiff / now () / currentYear / urlEncode / urlDecode  // :16-53
+Sequences.kv / kvList / kvGet / range / repeat / urlJoin / isAbsoluteUrl / toString / toInt / toBool
+         / ternary / asOption / applyWhen / applyUnless / tryWith / dictOf / takeWhile / skipWhile
+         / partition / sortBy / sortByDesc / dedup / flatMap                                     // :16-132
+</code></pre>
+            <p>
+              <code>Dates.formatDate*</code>
+              接受 <code>string</code> 日期（前端传入的 <code>date</code> 字段就是字符串）， <code>Dates.now ()</code> 返回 <code>yyyy-MM-dd</code> 。
+            </p>
+            <hr />
+            <h2 id="contentguard">
+              9.13 <code>ContentGuard</code>
+            </h2>
+            <p>
+              <code>Dsl/ContentGuard.fs</code>
+              是「内容缺失不留白洞」的策略层， <strong>不抛异常</strong> ，只产出 HTML 注释：
+            </p>
+            <pre><code class="language-fsharp">ContentGuard.guard value render fallback            // :13  空串走 fallback
+ContentGuard.guardOpt / guardList                   // :18 / :24
+ContentGuard.validate cond msg content              // :29  &lt;!-- VALIDATION ERROR: msg --&gt;
+ContentGuard.require fieldName value                // :34  &lt;!-- REQUIRED FIELD MISSING: x --&gt;
+ContentGuard.warnIf cond msg content                // :40  &lt;!-- WARNING: msg --&gt;
+ContentGuard.debug fmt args / trace label value     // :46 / :51  写 stderr
+</code></pre>
+            <p>
+              <code>fail_on_error</code>
+              相关的失败判定在 <code>_finalize.fsx</code> 侧（ <code>FinalizeScript.setFailOnError</code> ，第 7 章），与这里无关。
+            </p>
+            <hr />
+            <h2 id="section-3">
+              9.14 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong>一切返回<code>string</code>，不要期待节点树</strong>
+                。想「先构造再改」，只能拼字符串或用 <code>DslSugar.wrapIn</code> / <code>addClass</code> 一类文本操作。
+              </li>
+              <li>
+                <strong><code>text</code>会转义，<code>raw</code>不转义</strong>
+                。 <code>text</code> （ <code>Dsl.fs:20</code> ）走 <code>htmlEncode</code> ；把用户输入喂给 <code>raw</code> 等于放弃转义。
+              </li>
+              <li>
+                <strong><code>render</code>只打印</strong>
+                （ <code>:392</code> ）：出现在脚本中间会 <strong>提前产出</strong> 内容，且顺序即 stdout 顺序。常规写法是最后一次性 <code>render [...]</code> 。
+              </li>
+              <li>
+                <strong>不要同时<code>open Zest.Compiler.Rendering</code></strong>
+                （第 8 章 8.10 第 1 条）： <code>text</code> / <code>raw</code> / <code>divC</code> / <code>aC</code> / <code>img</code> / <code>br</code> / <code>title</code> 全部同名异义。
+              </li>
+              <li>
+                <strong><code>Context</code>数据是构建期快照</strong>
+                ： <code>Collections</code> 的所有查询都读 <code>context.json</code> （第 7 章）， <code>_prebuild.fsx</code> 之后新增/修改的页面不会出现在 <code>sitePages ()</code> 里。
+              </li>
+              <li>
+                <strong><code>t</code>找不到时返回 key</strong>
+                （ <code>DslSugar.fs:352</code> ）：不会报错，所以错别字只会静默显示为键名。
+              </li>
+              <li>
+                <strong><code>parseToml</code>/<code>parseYaml</code>是扁平的<code>Map&lt;string,string&gt;</code></strong>
+                ：嵌套结构会失真；复杂配置请走 <code>siteData</code> 或 hook 脚本。
+              </li>
+              <li>
+                <strong><code>stylesheet { }</code>与 Zess 不是一回事</strong>
+                ：前者是 F# 构造 CSS（本节 9.10），后者是 <code>.zess</code> 文件编译器（第 6 章）。 <code>Stylesheet.compileStylesheet</code> 不处理变量、嵌套、 <code>@extend</code> —— 那些能力只在 Zess 里。
+              </li>
+              <li>
+                <strong><code>InlineStyle.styleZess</code>才做空输入保护</strong>
+                ： <code>Dsl.style</code> （ <code>Dsl.fs:206</code> ）没有，空 CSS 会产出空 <code>&lt;style&gt;&lt;/style&gt;</code> 。但 <code>&lt;/style</code> 消毒两边都有： <code>Dsl.style</code> 、 <code>InlineStyle</code> 的 5 个 <code>&lt;style&gt;</code> 生成点、 <code>Scoper.scopedStyleBlock</code> 都走 <code>Escape.escapeRawTagClose &quot;style&quot;</code> （ <code>Rendering/Escape.fs:71</code> ），与第 8 章 <code>Elements.style</code> 语义一致。
+              </li>
+              <li>
+                <strong><code>Values.md</code>依赖<code>Zest.Compiler.dll</code></strong>
+                ：只用 <code>Zest.Markup.dll</code> 的独立 FSI 场景（不经引擎 preamble）必须自己 <code>#r</code> 两份程序集，否则 <code>md</code> 在运行期 <code>TypeLoadException</code> （ <code>Zest.Markup.fsproj:41-45</code> ）。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

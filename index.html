@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="Zest 技术手册">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="home">
+          <header class="hero">
+            <p class="hero__eyebrow">
+              Zest SSG
+            </p>
+            <h1 class="hero__title">
+              Zest 技术手册
+            </h1>
+            <p class="hero__lead">
+              Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。
+            </p>
+            <p class="hero__meta">
+              12 章 · 基于 <code>51a15e3</code> · 本站由 Zest 自身构建
+            </p>
+          </header>
+          <div class="home__intro">
+            <p>
+              这是一份 <strong>依据代码而非设计意图</strong> 写成的手册。每一章都能对应到仓库里的具体文件与类型，写的是「今天的实现怎么工作」，而不是「当初想让它怎么工作」；两者不一致的地方会显式标注。
+            </p>
+            <p>
+              适合三类读者：想修改 Zest 本身的人、想写出非常规页面与布局的站点作者、以及需要判断某个模块能不能托付生产的人。
+            </p>
+            <ul>
+              <li>
+                <strong>只想知道怎么用</strong>
+                —— 直接读第 10 章《写作指南》与第 11 章《配置全表》。
+              </li>
+              <li>
+                <strong>想改编译器</strong>
+                —— 从第 1 章《架构总览》开始，再按依赖顺序读第 3、7、8 章。
+              </li>
+              <li>
+                <strong>想写模板或样式</strong>
+                —— 第 5 章《Zeta》与第 6 章《Zess》是完整的语言参考。
+              </li>
+            </ul>
+            <p>
+              本页本身就是一个 Zest 站点：章节卡片来自 <code>_data/chapters.toml</code> ，正文来自 <code>content/index.md</code> ，构建产物由 GitHub Actions 推送到 <code>gh-pages</code> 分支。
+            </p>
+          </div>
+          <ol class="cards">
+            <li class="card">
+              <a class="card__link" href="/zest/01-architecture/"> <span class="card__num">第 1 章</span> <span class="card__title">架构总览与模块拆分</span> <span class="card__summary">三个项目的分层、编译顺序、依赖关系与模块成熟度总表。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/02-cli/"> <span class="card__num">第 2 章</span> <span class="card__title">命令行与运行时</span> <span class="card__summary">命令分发、选项解析、退出码，以及 DevServer、Watcher、Logger 与 Starter。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/03-build-pipeline/"> <span class="card__num">第 3 章</span> <span class="card__title">构建流水线</span> <span class="card__summary">BuildRunner 的十四个阶段：内容管线、布局链、增量缓存、taxonomy 与资产。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/04-content-model/"> <span class="card__num">第 4 章</span> <span class="card__title">内容模型：目录、元数据与路由</span> <span class="card__summary">什么文件会变成页面、页面叫什么、放在哪、元数据从哪来——站点契约所在。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/05-zeta/"> <span class="card__num">第 5 章</span> <span class="card__title">Zeta 模板引擎</span> <span class="card__summary">模板语法、变量模型、过滤器、Loader 与错误类型。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/06-zess/"> <span class="card__num">第 6 章</span> <span class="card__title">Zess 样式编译器</span> <span class="card__summary">三种语法模式、编译管线、@use 模块、内置函数与文件级缓存。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/07-execution/"> <span class="card__num">第 7 章</span> <span class="card__title">执行层：FSI、页面求值与 hook</span> <span class="card__summary">长驻 FSI 会话、批量求值、PageStore，以及两个 hook 脚本的协议。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/08-rendering/"> <span class="card__num">第 8 章</span> <span class="card__title">渲染层：HtmlNode、写出与格式化</span> <span class="card__summary">节点树 DSL、HTML 写出与格式化、Markdown 渲染与页面构建。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/09-markup-dsl/"> <span class="card__num">第 9 章</span> <span class="card__title">面向作者的 DSL：Zest.Markup</span> <span class="card__summary">元素助手、Stylesheet、Collections、Seo 与 Feeds，字符串即页面。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/10-authoring/"> <span class="card__num">第 10 章</span> <span class="card__title">写作指南：页面、布局、分页与 hook</span> <span class="card__summary">以 Starter 的真实文件为范例，讲清页面脚本、布局、分页与 hook 的写法。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/11-configuration/"> <span class="card__num">第 11 章</span> <span class="card__title">配置全表：_config.toml</span> <span class="card__summary">_config.toml 的全部键位、优先级，以及每个键最终落到哪个字段。</span> </a>
+            </li>
+            <li class="card">
+              <a class="card__link" href="/zest/12-development/"> <span class="card__num">第 12 章</span> <span class="card__title">开发、测试与排查</span> <span class="card__summary">构建/测试/打包、新增模块 checklist，以及现场故障排查。</span> </a>
+            </li>
+          </ol>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

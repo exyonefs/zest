@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 6 章 Zess 样式编译器 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 6 章 Zess 样式编译器">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/06-zess/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/06-zess/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="zess">
+              第 6 章 Zess 样式编译器
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：主题作者、需要扩展样式语法的维护者。 <strong>代码</strong> ： <code>src/Zest.Compiler/Zess/**</code> （15 个模块）。 <strong>定位</strong> ：Zess 是 CSS 的 <strong>超集</strong> ，不是「另一个 CSS」。任意合法 CSS 都能通过（除了少数关键字会被规范化）。
+            </p>
+            <hr />
+            <h2 id="api">
+              6.1 公开 API
+            </h2>
+            <pre><code class="language-fsharp">module Zess                                                // Zess/Engine.fs
+/// 文本 → CSS（无路径上下文，用于内存场景 / zest zess 单文件）
+let processText (content: string) : string                 // :221
+/// 文本 → CSS；basePath 用于解析 @use 的相对路径（构建期用这个）
+let processTextWithBase (basePath: string) (content: string) : string   // :240
+/// 文本 → CSS + source map JSON
+let processTextWithMap (basePath: string) (content: string) : string * string   // :253
+/// 文件 → CSS（自动带 basePath）
+let processFile (path: string) : string                     // :266
+/// 文件 → 目标文件（自动建目录，写 CSS 与可选 .map）
+let processFileTo (sourcePath: string) (targetPath: string) : unit   // :285
+let clearCaches () : unit                                  // :305
+</code></pre>
+            <p>
+              <strong>错误策略</strong>
+              ：
+            </p>
+            <ul>
+              <li>
+                解析期错误 <code>eprintfn &quot;Zess parse error: ...&quot;</code> 并跳过该行；
+              </li>
+              <li>
+                求值期任何异常被捕获，最终输出一段 <code>/* Zess ERROR: ... */</code> 注释而不是抛给构建（ <code>Engine.fs:206-218</code> ）。
+→ 所以&quot;构建成功但 CSS 里多了一段注释&quot;= 样式编译失败但没阻断构建。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section">
+              6.2 编译管线
+            </h2>
+            <pre><code>源码
+ ├─ CoreParser.extractVars / extractImports      @use / @import → 模块树
+ ├─ 递归解析被 @use 的文件（Modules.resolveImports）
+ ├─ 语法模式判定（Parser.selectMode）
+ ├─ 各文件 parse → ZessNode list
+ ├─ 合并变量（用户覆盖导入；`!default` 只在未定义时生效）
+ ├─ 解析 AST 常量值（导入文件里可引用的变量）
+ ├─ AST 合并（导入在前、用户在后 → 用户可覆盖）
+ └─ CssWriter.compile → CSS (+ source map)
+</code></pre>
+            <p>
+              关键点（ <code>Engine.fs:54-158</code> ）：
+            </p>
+            <ul>
+              <li>
+                <strong>导入的 AST 先写、用户的 AST 后写</strong>
+                ，所以同名选择器由用户覆盖；这是&quot;可覆写的工具类库&quot;能成立的前提。
+              </li>
+              <li>
+                变量解析是 <strong>多轮固定点</strong> （ <code>Evaluator.resolveValue</code> ，最多 8 轮），既能解析链式引用，也能在有界次数内终止互相引用的变量。
+              </li>
+              <li>
+                声明值在 <strong>输出时</strong> 才解析（ <code>CssWriter.fs:389</code> ），因此循环里可以引用循环变量。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-1">
+              6.3 三种语法模式
+            </h2>
+            <p>
+              <code>Parser.selectMode</code>
+              （ <code>Zess/Parser.fs</code> ）按 <strong>整份源码的特征</strong> 选择，不做逐行混合：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    模式
+                  </th>
+                  <th>
+                    判定
+                  </th>
+                  <th>
+                    特征
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>BraceMode</code>
+                  </td>
+                  <td>
+                    存在 <code>{</code>
+                  </td>
+                  <td>
+                    标准 SCSS 风格
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>BracketMode</code>
+                  </td>
+                  <td>
+                    出现 <code>[</code> 作为规则块
+                  </td>
+                  <td>
+                    单行规则： <code>h1 [ font-size: 2rem; ]</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>IndentMode</code>
+                  </td>
+                  <td>
+                    默认
+                  </td>
+                  <td>
+                    缩进敏感，无花括号
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              Bracket 模式会先被 <code>BraceParser</code> 规范化成花括号形式再走同一套解析器，因此两种花括号语法共享后续全部逻辑。
+            </p>
+            <h3 id="section-2">
+              示例（三种写法等价）
+            </h3>
+            <pre><code class="language-zess">// ① 花括号
+.card {
+  padding: 16px;
+  &amp;:hover { color: red; }
+}
+</code></pre>
+            <pre><code class="language-zess">// ② 方括号（starter 使用）
+let gap = 16px
+.card [ padding: gap; ]
+.card:hover  [ color: red; ]
+</code></pre>
+            <pre><code class="language-zess">// ③ 缩进
+.card
+  padding: 16px
+  &amp;:hover
+    color: red
+</code></pre>
+            <hr />
+            <h2 id="section-3">
+              6.4 语言特性
+            </h2>
+            <h3 id="section-4">
+              变量
+            </h3>
+            <pre><code class="language-zess">$brand: #0d6efd;          // SCSS 风格
+$brand: #000 !default;    // 未定义时才生效
+let gap = 16px            // F# 风格（方括号/缩进模式下更自然）
+</code></pre>
+            <p>
+              引用形式： <code>$brand</code> 或裸名 <code>brand</code> ； <code>resolvePass</code> 两者都认（ <code>Evaluator.fs</code> ）。链式引用最多 8 轮。
+            </p>
+            <h3 id="section-5">
+              规则、嵌套、父选择器
+            </h3>
+            <pre><code class="language-zess">.card {
+  padding: gap;
+  &amp;__title { font-weight: 700; }     // BEM：&amp;__title
+  &amp;:hover  { opacity: .9; }          // &amp; 展开父选择器
+  .dark &amp; { background: #000; }      // &amp; 出现在任意位置
+}
+</code></pre>
+            <h3 id="section-6">
+              数学与颜色
+            </h3>
+            <p>
+              <code>MathEvaluator</code>
+              负责 <code>+ - * /</code> 、括号与单位， <code>ColorPipeline</code> 负责颜色函数（ <code>lighten</code> 、 <code>darken</code> 、 <code>mix</code> 、 <code>rgba</code> 等）。二者都在 <strong>值解析阶段</strong> 执行，因此可以出现在任何声明值里： <code>width: 100% - gap * 2</code> 。
+            </p>
+            <h3 id="section-7">
+              控制流
+            </h3>
+            <pre><code class="language-zess">@if $theme == &quot;dark&quot; { ... } @else if $theme == &quot;light&quot; { ... } @else { ... }
+@each $name, $color in $palette { .text-#{$name} { color: $color; } }
+@for $i from 1 through 4 { .mt-#{$i} { margin-top: #{$i * 4}px; } }
+</code></pre>
+            <ul>
+              <li>
+                <code>@each</code>
+                支持列表与 map 两种形态（ <code>CssWriter.fs:414-426</code> ）。
+              </li>
+              <li>
+                循环变量替换作用于 <strong>选择器、声明与嵌套节点</strong> 三处（ <code>substituteNodeVars</code> ， <code>CssWriter.fs:202</code> ）。
+              </li>
+              <li>
+                每个循环迭代的结果都会被缓存（ <code>cacheStore</code> ， <code>CssWriter.fs:332</code> ），大循环不会重复求值。
+              </li>
+            </ul>
+            <h3 id="mixin">
+              mixin
+            </h3>
+            <pre><code class="language-zess">@mixin button($bg, $fg: #fff) {
+  background: $bg;
+  color: $fg;
+  @content;                    // 插入调用方内容
+}
+.btn { @include button(#0d6dfd) { border: 0; } }
+</code></pre>
+            <p>
+              <code>@include</code>
+              在 <code>CssWriter.fs:223-260</code> 展开：参数名 → 实参值（缺省用默认值）替换进 mixin 体； <code>@content</code> 注入调用方的块。
+            </p>
+            <h3 id="section-8">
+              继承与复用
+            </h3>
+            <pre><code class="language-zess">.btn-base { padding: 8px 16px; border-radius: 6px; }
+.btn { @extend .btn-base; color: #fff; }
+</code></pre>
+            <p>
+              <code>@extend</code>
+              把目标选择器追加到被继承规则的语义组里（输出为并列选择器）。
+            </p>
+            <h3 id="css">
+              导出 CSS 变量
+            </h3>
+            <pre><code class="language-zess">@export $brand;        // → :root { --brand: #0d6efd; }
+@export $brand as --color-brand;
+</code></pre>
+            <p>
+              <code>@export</code>
+              是 Zess 与运行时主题（ <code>Stylesheet.cssVar</code> 、 <code>InlineStyle</code> ）之间的桥：样式表里算好的值可以直接被内联样式或 JS 使用。
+            </p>
+            <h3 id="section-9">
+              响应式快捷标签
+            </h3>
+            <p>
+              <code>@sm</code>
+              / <code>@md</code> / <code>@lg</code> / <code>@xl</code> 等断点简写会展开为 <code>@media (min-width: ...)</code> （阈值见 <code>BuiltinStyles.fs</code> 的断点表）。完整形式仍可用：
+            </p>
+            <pre><code class="language-zess">@media (max-width: 640px) { .nav { display: none; } }
+</code></pre>
+            <h3 id="section-10">
+              容错指令
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    指令
+                  </th>
+                  <th>
+                    行为
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>@warn &quot;msg&quot;</code>
+                  </td>
+                  <td>
+                    打印到 stderr，继续编译
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>@error &quot;msg&quot;</code>
+                    / <code>@debug</code>
+                  </td>
+                  <td>
+                    打印并终止当前文件（输出 <code>/* Zess ERROR */</code> ）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="section-11">
+              其它
+            </h3>
+            <ul>
+              <li>
+                <code>@use &quot;zest:...&quot;</code>
+                / <code>@import &quot;...&quot;</code> ：模块导入（见 6.5）。
+              </li>
+              <li>
+                <code>@charset</code>
+                、 <code>@font-face</code> 、 <code>@keyframes</code> 、 <code>@supports</code> 、 <code>@page</code> 、 <code>@layer</code> 、 <code>@container</code> 等 at-rule 原样透传（未知 at-rule 不报错）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="use-zest">
+              6.5 内置模块（ <code>@use &quot;zest:...&quot;</code> ）
+            </h2>
+            <p>
+              <code>UseResolver.fs:18-50</code>
+              定义了内置命名空间。 <strong>没有隐式自动注入</strong> ：不使用 <code>@use</code> 就不会生成对应的工具类。
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    模块
+                  </th>
+                  <th>
+                    内容
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>zest:utilities</code>
+                  </td>
+                  <td>
+                    组合工具类（默认打包的一组，见 <code>BuiltinStyles.utilities</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:reset</code>
+                  </td>
+                  <td>
+                    基础重置
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:palette</code>
+                    / <code>zest:colors</code>
+                  </td>
+                  <td>
+                    调色板变量 + <code>text-*</code> / <code>bg-*</code> 工具类
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:layout</code>
+                    / <code>zest:layout-mixins</code>
+                  </td>
+                  <td>
+                    容器/栅格与对应 mixin
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:animations</code>
+                  </td>
+                  <td>
+                    常用关键帧与动画类
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:gradients</code>
+                  </td>
+                  <td>
+                    渐变工具类
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:filters</code>
+                  </td>
+                  <td>
+                    <code>blur</code>
+                    / <code>grayscale</code> 等滤镜工具类
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:composition</code>
+                  </td>
+                  <td>
+                    流式布局组合器
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest:all</code>
+                  </td>
+                  <td>
+                    以上全部
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <pre><code class="language-zess">@use &quot;zest:palette&quot;
+@use &quot;zest:utilities&quot;
+</code></pre>
+            <p>
+              解析顺序（ <code>UseResolver</code> ）：
+            </p>
+            <ol>
+              <li>
+                <code>zest:</code>
+                前缀 → 内置（不落盘）；
+              </li>
+              <li>
+                相对路径 → 相对 <strong>当前文件所在目录</strong> （ <code>processTextWithBase</code> 的 <code>basePath</code> ）；
+              </li>
+              <li>
+                绝对路径不收窄，但 <code>Cache</code> 会记录依赖，文件改动会触发重编译。
+              </li>
+            </ol>
+            <p>
+              <code>@use</code>
+              的命名空间与变量可见性由 <code>Modules.fs</code> 处理；导入文件里的 <code>!default</code> 变量不会覆盖用户已定义的同名变量。
+            </p>
+            <hr />
+            <h2 id="section-12">
+              6.6 输出与优化
+            </h2>
+            <p>
+              <code>CssWriter</code>
+              （ <code>Zess/CssWriter.fs</code> ）负责最终文本：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    能力
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                  <th>
+                    位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    选择器缓存
+                  </td>
+                  <td>
+                    <code>classCache</code>
+                    缓存已拼好的类名
+                  </td>
+                  <td>
+                    <code>:117</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    厂商前缀
+                  </td>
+                  <td>
+                    <code>prefixMap</code>
+                    按属性补 <code>-webkit-</code> 等
+                  </td>
+                  <td>
+                    <code>:62</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    值规范化
+                  </td>
+                  <td>
+                    <code>letter-spacing: none</code>
+                    → <code>normal</code> （ <code>Evaluator.normalizePropertyValue</code> ）
+                  </td>
+                  <td>
+                    <code>Evaluator.fs:432</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    压缩
+                  </td>
+                  <td>
+                    <code>minify</code>
+                    选项（ <code>zest zess --minify</code> 走此路径）
+                  </td>
+                  <td>
+                    <code>Engine</code>
+                    参数
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    Source map
+                  </td>
+                  <td>
+                    <code>processTextWithMap</code>
+                    返回 <code>(css, mapJson)</code>
+                  </td>
+                  <td>
+                    <code>Engine.fs:253</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>processFileTo</code>
+              会在目标旁写 <code>xxx.css.map</code> 并在 CSS 末尾追加 <code>/*# sourceMappingURL=xxx.css.map */</code> 。
+            </p>
+            <hr />
+            <h2 id="section-13">
+              6.7 缓存
+            </h2>
+            <p>
+              三层（模块注释 <code>Cache.fs:1-12</code> ）：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    层
+                  </th>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    失效条件
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>resultCache</code>
+                  </td>
+                  <td>
+                    源码 FNV-1a 哈希（上限 2048 条）
+                  </td>
+                  <td>
+                    源码变化
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>parseCache</code>
+                  </td>
+                  <td>
+                    同上
+                  </td>
+                  <td>
+                    源码变化
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    文件级缓存（ <code>assets/.zess-cache.log</code> ）
+                  </td>
+                  <td>
+                    路径
+                  </td>
+                  <td>
+                    <code>mtime</code>
+                    + <code>SHA-256</code> 不一致，或 <strong>任一依赖文件</strong> 变了
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>AssetWriter.copyAssets</code>
+              调用 <code>Cache</code> 判断&quot;能否跳过编译&quot;； <code>zest clean</code> 会删掉 <code>.zess-cache.log</code> 。
+            </p>
+            <blockquote>
+              <p>
+                文件级缓存记录依赖，所以改了 <code>_vars.zess</code> 会让所有 <code>@use</code> 它的样式重新编译——不要手动删缓存条目，直接 <code>zest clean --cache</code> 。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="section-14">
+              6.8 在构建中的位置
+            </h2>
+            <p>
+              <code>AssetWriter.copyAssets</code>
+              （ <code>Build/AssetWriter.fs</code> ）遍历 <code>assets/</code> ：
+            </p>
+            <ul>
+              <li>
+                <code>*.zess</code>
+                （非 <code>_</code> 前缀）→ <code>Zess.processFileTo</code> → 输出同名 <code>.css</code> ；
+              </li>
+              <li>
+                <code>_*.zess</code>
+                → 仅作为 partial 被 <code>@use</code> ，不产出；
+              </li>
+              <li>
+                <strong>没有</strong>
+                资产指纹功能（ <code>[build] cache_busting</code> 已删除）；需要在 <code>_finalize.fsx</code> 里用 <code>rewriteFiles</code> 自行追加 <code>?v=…</code> 。
+              </li>
+            </ul>
+            <p>
+              独立使用：
+            </p>
+            <pre><code class="language-bash">zest zess assets/css/style.zess -o dist/style.css --map
+</code></pre>
+            <hr />
+            <h2 id="section-15">
+              6.9 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong>语法模式是整文件判定</strong>
+                ，不要在同一个文件里混用花括号与纯缩进。
+              </li>
+              <li>
+                <strong>没有<code>@else if</code>之外的<code>@elseif</code></strong>
+                （注意与 Zeta 区分）。
+              </li>
+              <li>
+                <strong>错误不阻断构建</strong>
+                ：失败表现为 CSS 里的 <code>/* Zess ERROR: ... */</code> 。
+              </li>
+              <li>
+                <strong><code>!default</code>的语义是&quot;未定义才赋值&quot;</strong>
+                ，导入顺序决定最终值——先 <code>@use</code> 工具库、后写自己的变量，才能覆盖。
+              </li>
+              <li>
+                <strong><code>@extend</code>只影响当前文件已解析的规则</strong>
+                ，跨文件 <code>@extend</code> 可能因合并顺序而失效。
+              </li>
+              <li>
+                <strong><code>@export</code>的变量名是 CSS 变量名</strong>
+                ，不要带 <code>$</code> 。
+              </li>
+              <li>
+                <strong>裸名变量解析发生在输出阶段</strong>
+                ，所以 <code>content: &quot;brand&quot;</code> 这样的字符串字面量可能被误认为变量；必要时加引号或改写。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

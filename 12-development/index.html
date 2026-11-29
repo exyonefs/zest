@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 12 章 开发、测试与排查 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 12 章 开发、测试与排查">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/12-development/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/12-development/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="section">
+              第 12 章 开发、测试与排查
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：要给 Zest 提 PR、加过滤器/命令/Zess 模块的人，以及要在现场定位构建失败的人。 <strong>代码</strong> ： <code>zest.sln</code> 、 <code>Directory.Build.props</code> 、 <code>.config/zest/meta.toml</code> 、 <code>.github/workflows/build.yml</code> 、 <code>tests/**</code> 、 <code>tests_external/**</code> 。
+            </p>
+            <hr />
+            <h2 id="section-1">
+              12.1 仓库结构与构建配置
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    项目
+                  </th>
+                  <th>
+                    角色
+                  </th>
+                  <th>
+                    目标框架
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>src/Zest.Compiler</code>
+                  </td>
+                  <td>
+                    引擎（F#）：Model / Zess / Zeta / Rendering / Execution / Build
+                  </td>
+                  <td>
+                    <code>net10.0</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>src/Zest.Markup</code>
+                  </td>
+                  <td>
+                    作者 DSL（F#），引用 Compiler
+                  </td>
+                  <td>
+                    <code>net10.0</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>src/Zest.Cli</code>
+                  </td>
+                  <td>
+                    命令行 + Starter 模板（C#）
+                  </td>
+                  <td>
+                    <code>net10.0</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tests/Zest.Compiler.Tests</code>
+                  </td>
+                  <td>
+                    引擎单元/集成测试（含覆盖率采集）
+                  </td>
+                  <td>
+                    <code>net10.0</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tests/Zest.Markup.Tests</code>
+                  </td>
+                  <td>
+                    DSL 单元测试
+                  </td>
+                  <td>
+                    <code>net10.0</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tests/Zest.Cli.Tests</code>
+                  </td>
+                  <td>
+                    CLI 选项与配置解析测试
+                  </td>
+                  <td>
+                    <code>net10.0</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tests/Shared</code>
+                  </td>
+                  <td>
+                    <code>TestSupport.fs</code>
+                    / <code>CompilerSupport.fs</code> ，被各测试项目通过 <code>Compile Include</code> 链接
+                  </td>
+                  <td>
+                    —
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>tests_external/Zest.Cli.IntegrationTests</code>
+                  </td>
+                  <td>
+                    <strong>真实进程</strong>
+                    端到端测试
+                  </td>
+                  <td>
+                    <code>net10.0</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <code>Directory.Build.props</code>
+              的全局设置（改它会影响所有项目， <code>:8-62</code> ）：
+            </p>
+            <ul>
+              <li>
+                <code>TargetFramework = net10.0</code>
+                、 <code>LangVersion = latest</code> 、 <code>AnalysisLevel = latest-recommended</code> 、 <code>EnforceCodeStyleInBuild = true</code> ；
+              </li>
+              <li>
+                <code>Deterministic = true</code>
+                ， <code>ContinuousIntegrationBuild</code> 仅在 <code>GITHUB_ACTIONS=true</code> 时开启；
+              </li>
+              <li>
+                <strong>默认不产符号、不产 XML 文档</strong>
+                （ <code>DebugType = none</code> 、 <code>DebugSymbols = false</code> ）—— 需要覆盖率时必须显式 <code>-p:DebugType=portable</code> （CI 的 test job 就这么做）；
+              </li>
+              <li>
+                <code>IsPackable = false</code>
+                ：库项目不单独发 NuGet，全部随 <code>zest</code> 工具包发布；
+              </li>
+              <li>
+                F# 项目额外 <code>NoWarn = 0025;0026;0064;3218</code> ，并固定 <code>FSharpCoreImplicitPackageVersion = 10.1.204</code> ；
+              </li>
+              <li>
+                <code>Version</code>
+                <strong>从<code>.config/zest/meta.toml</code>用正则读出</strong>
+                （ <code>:35-39</code> ，当前 <code>1.0.1</code> ，同时派生 <code>AssemblyVersion = 1.0.1.0</code> ），所以 <strong>版本只改那一处</strong> 。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-2">
+              12.2 常用命令
+            </h2>
+            <pre><code class="language-powershell">dotnet restore zest.sln
+dotnet build zest.sln -c Release
+dotnet test tests/Zest.Compiler.Tests/Zest.Compiler.Tests.fsproj
+dotnet test tests/Zest.Markup.Tests/Zest.Markup.Tests.fsproj
+dotnet test tests_external/Zest.Cli.IntegrationTests/Zest.Cli.IntegrationTests.fsproj
+dotnet test zest.sln --filter &quot;FullyQualifiedName~FsiSession&quot;
+</code></pre>
+            <ul>
+              <li>
+                集成测试要 <strong>先 build</strong> ： <code>tests_external</code> 用 <code>CliProcess</code> 启动真实进程（ <code>dotnet test ... --no-build</code> 依赖已有产物）。CI 的 test job 会先 <code>dotnet build zest.sln -c Release -p:DebugType=portable -p:DebugSymbols=true</code> 再测（ <code>.github/workflows/build.yml:159</code> ）。
+              </li>
+              <li>
+                只想跑一个用例： <code>--filter</code> 支持 xUnit 的 <code>FullyQualifiedName~</code> 、 <code>DisplayName~</code> 。
+              </li>
+              <li>
+                覆盖率门槛： <code>tests/check-coverage.ps1</code> 要求 <strong>核心项目 80%</strong> （ <code>build.yml:182-183</code> ），runsettings 在 <code>tests/coverage.runsettings</code> 。所以新增代码要么有测试，要么命中已有测试路径。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-3">
+              12.3 测试分层
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    层
+                  </th>
+                  <th>
+                    位置
+                  </th>
+                  <th>
+                    覆盖什么
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    引擎单元
+                  </td>
+                  <td>
+                    <code>tests/Zest.Compiler.Tests/*.fs</code>
+                  </td>
+                  <td>
+                    Zess 求值/写出、Zeta 标签与过滤器、FrontMatter、SitePaths、增量缓存、格式化、Escape
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    DSL 单元
+                  </td>
+                  <td>
+                    <code>tests/Zest.Markup.Tests</code>
+                  </td>
+                  <td>
+                    <code>Dsl</code>
+                    / <code>DslSugar</code> / <code>Collections</code> / <code>Stylesheet</code> / <code>Seo</code> 等纯函数
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    CLI
+                  </td>
+                  <td>
+                    <code>tests/Zest.Cli.Tests</code>
+                  </td>
+                  <td>
+                    <code>CliOptionsTests</code>
+                    （ <code>CliParser</code> 选项/默认值）、 <code>ConfigLoaderTests</code> （键解析、默认值、校验）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    端到端
+                  </td>
+                  <td>
+                    <code>tests_external/Zest.Cli.IntegrationTests/CliIntegrationTests.fs</code>
+                  </td>
+                  <td>
+                    <code>--version</code>
+                    / <code>--help</code> /未知命令的退出码； <code>init --empty</code> 与 <code>init</code> （Starter）的落地文件； <code>zess file -o out.css</code> 的编译结果与 <code>.map</code> ； <code>build</code> 的产物存在性
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              端到端用例是 <strong>唯一</strong> 能证明&quot;页面真的生成出来了&quot;的一层。改 <code>FsiRunner</code> / <code>PageEvaluator</code> / <code>AssetWriter</code> 之后，务必跑这一层（第 7 章的 FSI 会话协议改动尤其如此）。
+            </p>
+            <p>
+              <code>CliProcess</code>
+              （ <code>tests_external/Zest.Cli.IntegrationTests/CliProcess.fs</code> ）负责：定位 <code>zest</code> 可执行文件、设置工作目录、捕获 stdout/stderr、带超时等待退出码。复用 <code>CliProcess.run workingDir args</code> （ <code>:21</code> ，返回 <code>CliResult</code> ，有 <code>ExitCode</code> / <code>Output</code> / <code>Error</code> ）而不是自己 <code>Process.Start</code> 。
+            </p>
+            <hr />
+            <h2 id="section-4">
+              12.4 打包与发布
+            </h2>
+            <pre><code>dotnet pack src/Zest.Cli/Zest.Cli.csproj -c Release -o artifacts
+dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -r win-x64 --self-contained false -o artifacts/win-x64
+</code></pre>
+            <ul>
+              <li>
+                <code>Zest.Cli</code>
+                是 <strong>dotnet tool</strong> ： <code>PackAsTool</code> + <code>ToolCommandName = zest</code> + <code>PackageId = zest</code> （ <code>Zest.Cli.csproj:16-19</code> ）。所以 <code>dotnet tool install -g zest</code> 装的正是 <code>Program.cs</code> 那个入口。
+              </li>
+              <li>
+                <strong>Starter 文件必须逐个列进<code>Zest.Cli.csproj</code></strong>
+                （ <code>EmbeddedResource</code> ， <code>:70-103</code> ； <code>LogicalName</code> 用反斜杠保留相对路径， <code>InitCommand</code> 靠它还原目录结构）。新增一个模板文件却忘了加进去，表现是 <code>zest init</code> 少文件；删掉文件忘了清理，表现是 <code>MSB3552</code> 。
+              </li>
+              <li>
+                CI（ <code>.github/workflows/build.yml</code> ）是 <strong>四个并行 job</strong> ：
+                <ul>
+                  <li>
+                    <code>nuget</code>
+                    （ <code>:15-72</code> ）： <code>restore</code> → <code>build -c Release</code> → <code>pack --no-build</code> → 校验 nuspec → 仅在 <code>v*</code> tag 上推 NuGet；
+                  </li>
+                  <li>
+                    <code>build</code>
+                    （ <code>:75-138</code> ）：矩阵发布 <code>win-x64</code> / <code>linux-x64</code> / <code>linux-arm64</code> / <code>osx-arm64</code> ， <code>--self-contained false</code> ，产物打 zip/tar.gz；
+                  </li>
+                  <li>
+                    <code>test</code>
+                    （ <code>:141-191</code> ）：带 portable 符号 build → 三个单元测试项目 → 集成测试 → <code>tests/check-coverage.ps1</code> 80% 门禁 → 上传 <code>artifacts/test-results</code> ；
+                  </li>
+                  <li>
+                    <code>release</code>
+                    （ <code>:194-210</code> ）： <code>v*</code> tag 时汇总全部 artifact 建 GitHub Release。
+                  </li>
+                </ul>
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-5">
+              12.5 五个扩展点（按改动成本排序）
+            </h2>
+            <h3 id="zeta">
+              12.5.1 新增 Zeta 过滤器
+            </h3>
+            <ol>
+              <li>
+                在 <code>src/Zest.Compiler/Execution/ZetaFilters.fs</code> 的 <code>registerAllFilters</code> （ <code>:91</code> ）里加一行：
+                <pre><code class="language-fsharp">engine.RegisterFilter &quot;shout&quot; (fun v _ -&gt; box (string v).ToUpperInvariant())
+</code></pre>
+              </li>
+              <li>
+                类型是 <code>ZetaFilter = obj -&gt; string list -&gt; obj</code> （第 5 章）； <strong>返回值必须装箱</strong> ，否则模板侧取值会类型错。
+              </li>
+              <li>
+                加测试： <code>tests/Zest.Compiler.Tests</code> 里已有 Zeta 过滤器用例，照抄即可。
+              </li>
+              <li>
+                若想让 <code>_prebuild.fsx</code> 注册的解释器过滤器（ <code>addFilter &quot;x&quot; &quot;spec&quot;</code> ）也走同一张表，注意 <code>setPrebuildFilters</code> （ <code>ZetaFilters.fs:23</code> ）是 <strong>先清空再写入</strong> 的：脚本声明的过滤器只在本次构建有效。
+              </li>
+            </ol>
+            <h3 id="zess-use-zestxxx">
+              12.5.2 新增 Zess 内置模块（ <code>@use &quot;zest:xxx&quot;</code> ）
+            </h3>
+            <ol>
+              <li>
+                在 <code>src/Zest.Compiler/Zess/UseResolver.fs</code> （ <code>@use</code> 解析）与 <code>Zess/Modules.fs</code> / <code>Zess/BuiltinStyles.fs</code> （内置规则与样式）里，把 <code>zest:xxx</code> 映射到一份新规则；
+              </li>
+              <li>
+                模块内只允许声明变量与 <code>@mixin</code> （Zess 没有函数，只有 mixin）；
+              </li>
+              <li>
+                加测试并跑 <code>tests/Zest.Compiler.Tests</code> 的 Zess 套件 —— 缓存层（第 6 章的三层缓存）会跨用例残留，测试里要 <code>Zess.clearCaches()</code> 。
+              </li>
+            </ol>
+            <h3 id="cli">
+              12.5.3 新增 CLI 命令
+            </h3>
+            <ol>
+              <li>
+                在 <code>src/Zest.Cli/Cli/CliParser.cs</code> 的命令分发里加 <code>case</code> ；
+              </li>
+              <li>
+                新建 <code>src/Zest.Cli/Command/XxxCommand.cs</code> ，签名与 <code>BuildCommand</code> / <code>ServeCommand</code> 一致（接收 <code>string[] args</code> ，返回 <code>int</code> 退出码）；
+              </li>
+              <li>
+                在 <code>Program.cs</code> 里接线并让 <code>--help</code> 文案同步（帮助文本在 <code>CliParser</code> / <code>help.toml</code> ）；
+              </li>
+              <li>
+                加 <code>tests/Zest.Cli.Tests</code> 用例，并在集成测试里跑一次真实进程。
+              </li>
+            </ol>
+            <h3 id="markup">
+              12.5.4 新增 Markup 元素或助手
+            </h3>
+            <ul>
+              <li>
+                元素： <code>src/Zest.Markup/Dsl/Dsl.fs</code> ，用 <code>elem &quot;/voidElem/attr&quot;</code> 组合； <strong>别忘同步<code>voidTags</code></strong> （ <code>Dsl.fs:43</code> ）与第 8 章那份副本。
+              </li>
+              <li>
+                组合助手： <code>DslSugar.fs</code> （返回 <code>string</code> ）；不要在那里引入 <code>Zest.Compiler.Rendering</code> 的 <code>HtmlNode</code> —— 会让 <code>Zest.Markup</code> 的字符串语义分叉。
+              </li>
+            </ul>
+            <h3 id="starter">
+              12.5.5 改 Starter 模板
+            </h3>
+            <ol>
+              <li>
+                改 <code>src/Zest.Cli/Starter/**</code> ；
+              </li>
+              <li>
+                <strong>同步<code>Zest.Cli.csproj</code>的嵌入清单</strong>
+                （见 12.4）；
+              </li>
+              <li>
+                跑集成测试： <code>InitStarter_CreatesConfigAndContent</code> （ <code>CliIntegrationTests.fs:44-52</code> ）断言 <code>_config.toml</code> 、 <code>content/index.zest.fsx</code> 、 <code>assets/css/style.zess</code> 存在 —— 增删 Starter 文件后这条会立刻失败，是清单同步的守门人。
+              </li>
+            </ol>
+            <hr />
+            <h2 id="section-6">
+              12.6 排查手册
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    现象
+                  </th>
+                  <th>
+                    先看哪里
+                  </th>
+                  <th>
+                    常见原因
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    页面空白 / 少内容
+                  </td>
+                  <td>
+                    FSI stdout 是否为空
+                  </td>
+                  <td>
+                    脚本忘了 <code>printfn</code> / <code>render</code> ，或 <code>// @layout none</code> 误解
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>error FS0039: 未定义 …</code>
+                  </td>
+                  <td>
+                    脚本首行 <code>open</code>
+                  </td>
+                  <td>
+                    用了非 <code>[&lt;AutoOpen&gt;]</code> 的模块（ <code>Values</code> / <code>Seo</code> / <code>Feeds</code> ）却没 <code>open</code> （第 9 章）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    构建&quot;成功&quot;但内容没更新
+                  </td>
+                  <td>
+                    输出目录里的 <code>.zest-cache.log</code> / <code>.zest-deps.log</code>
+                  </td>
+                  <td>
+                    增量缓存判定为未变更；用 <code>zest build --no-incremental</code> 复核（文件位置见 <code>IncrementalCache</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    每次构建都很慢（首个脚本几秒）
+                  </td>
+                  <td>
+                    <code>FsiSession.getColdStartMs</code>
+                  </td>
+                  <td>
+                    FSI 冷启动，属正常；后续脚本复用同一进程
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    某页 HTML 被截断
+                  </td>
+                  <td>
+                    页面里是否出现 <code>&lt;/script</code> / <code>&lt;/style</code> 字面量
+                  </td>
+                  <td>
+                    <code>Dsl.style</code>
+                    不做 rawTagClose 消毒（第 9 章 9.14）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    布局没生效
+                  </td>
+                  <td>
+                    front matter 的 <code>layout</code> 名
+                  </td>
+                  <td>
+                    名字是 <strong>不带<code>.zeta</code>的文件名</strong> ；拼错会静默落到 <code>default</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    资产 404
+                  </td>
+                  <td>
+                    <code>assets/</code>
+                    是否被 <code>exclude</code> 命中
+                  </td>
+                  <td>
+                    路径段以 <code>_</code> / <code>.</code> 开头的默认不发布（第 11 章）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>zest clean</code>
+                    删错东西
+                  </td>
+                  <td>
+                    <code>[build] output</code>
+                  </td>
+                  <td>
+                    该键有项目内边界校验，但仍要确认不是仓库根
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    日志太少
+                  </td>
+                  <td>
+                    <code>zest build -v</code>
+                    / <code>log_level = &quot;Debug&quot;</code>
+                  </td>
+                  <td>
+                    默认 <code>Info</code> ；文件日志在 <code>.zest/logs/zest.log</code> （ <code>log_to_file = true</code> 时）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              定位构建问题的三个手段：
+            </p>
+            <ol>
+              <li>
+                <code>-v</code>
+                打开详细日志（ <code>LogWriter.Configure</code> ， <code>Runtime/LogWriter.cs:58</code> ）；
+              </li>
+              <li>
+                打开构建产物里的缓存日志，确认&quot;跳过&quot;还是&quot;重算&quot;；
+              </li>
+              <li>
+                用 <code>zest zess file.zess</code> 单独编译一个样式文件，把问题从构建链路里隔离出来（第 2 章）。
+              </li>
+            </ol>
+            <hr />
+            <h2 id="section-7">
+              12.7 代码约定（读代码前必须知道）
+            </h2>
+            <ul>
+              <li>
+                <strong>F# 文件顺序即依赖顺序</strong>
+                ：新增 <code>.fs</code> 必须手工插入 <code>.fsproj</code> 的正确位置，否则编译失败或循环引用。
+              </li>
+              <li>
+                <strong>注释就是规范</strong>
+                ：本仓库大量用注释记录&quot;为什么不能这样写&quot;（如 <code>Elements.fs:91-95</code> 的空属性 bug 复盘、 <code>Dsl.fs:48-51</code> 为什么 <code>voidElem</code> 要退化成闭合标签、 <code>Context.fs:30-34</code> 为什么必须把 JSON 转成原生类型）。改代码时同步改注释，否则下一个维护者会踩回去。
+              </li>
+              <li>
+                <strong>两份<code>voidTags</code>、两份<code>dedent</code>、两份转义</strong>
+                是已知重复： <code>HtmlWriter.fs:15</code> ↔ <code>Dsl.fs:43</code> 、 <code>Authoring.dedent</code> ↔ <code>Values.dedent</code> 、 <code>Escape</code> ↔ <code>Dsl.htmlEncode</code> 。改动必须成对。
+              </li>
+              <li>
+                <strong>跨进程边界</strong>
+                ：任何要在 FSI 里用的值都必须是字符串或可序列化对象（第 7 章）。 <code>addFilter</code> 只能传规格字符串，就是这个约束的直接后果。
+              </li>
+              <li>
+                <strong>不要给<code>Zest.Markup</code>加对<code>Zest.Compiler.Rendering</code>的<code>open</code></strong>
+                ：会让同名符号（ <code>text</code> / <code>raw</code> / <code>divC</code> ）在作者脚本里产生歧义。需要 <code>page { }</code> 时照 <code>FsiRunner.buildPreamble</code> 的做法写 <code>let page = Zest.Compiler.Rendering.PageBuilder()</code> ，不要 <code>open</code> 整个命名空间。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-8">
+              12.8 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong>集成测试要真实可执行文件</strong>
+                ：只跑 <code>tests/</code> 不够， <code>tests_external</code> 覆盖了 FSI 与文件系统交互，是回归防线。
+              </li>
+              <li>
+                <strong>覆盖率门禁 80%</strong>
+                ：新增分支没有测试会直接卡 CI。
+              </li>
+              <li>
+                <strong>版本只在<code>meta.toml</code></strong>
+                ：改 csproj 里的 <code>Version</code> 会被 <code>Directory.Build.props</code> 覆盖（或反被覆盖），始终以 <code>meta.toml</code> 为准。
+              </li>
+              <li>
+                <strong>Starter 与 csproj 必须同步</strong>
+                ：模板文件的增删都要动嵌入清单。
+              </li>
+              <li>
+                <strong><code>--no-incremental</code>只影响本次</strong>
+                ：它不改配置、不删缓存文件；要做干净发布请用 <code>zest clean</code> + <code>build</code> 。
+              </li>
+              <li>
+                <strong>测试里用<code>Zess.clearCaches()</code></strong>
+                ：三层缓存是进程级的，跨用例会互相污染。
+              </li>
+              <li>
+                <strong>默认没有 PDB</strong>
+                ： <code>Directory.Build.props:18-19</code> 关掉了符号，本地调试若要断点/覆盖率，加 <code>-p:DebugType=portable -p:DebugSymbols=true</code> 重新构建。
+              </li>
+              <li>
+                <strong>别在注释里写&quot;未来会支持&quot;</strong>
+                ：本仓库的注释是行为契约。历史上 <code>page { }</code> 曾&quot;实现了但没接线&quot;， <code>Shortcodes</code> / <code>Partials</code> / <code>PageData</code> / <code>PagedResult</code> 曾是无人调用的模块， <code>permalink_format</code> / <code>cache_busting</code> 曾是解析后无人消费的配置键——这些现已清理（ <code>page { }</code> 接进前导代码，其余删除）。新增悬空实现会让文档再次失效。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

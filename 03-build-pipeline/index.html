@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>第 3 章 构建流水线 · Zest 技术手册</title>
+    <meta name="description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="第 3 章 构建流水线">
+    <meta property="og:description" content="Zest SSG 的全量技术手册：架构、构建流水线、Zeta 模板、Zess 样式、DSL 与配置。依据仓库中的实际代码编写。">
+    <meta property="og:url" content="https://exyonefs.github.io/zest/03-build-pipeline/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#fbf9f5">
+    <link rel="canonical" href="https://exyonefs.github.io/zest/03-build-pipeline/">
+    <link rel="stylesheet" href="/zest/assets/css/style.css">
+  </head>
+  <body>
+    <header class="header">
+      <div class="header__inner">
+        <a class="header__brand" href="/zest/">Zest 技术手册</a>
+        <nav class="header__links" aria-label="外部链接">
+          <a href="/zest/overview/">说明</a>
+          <a href="https://github.com/exyonefs/zest">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <div class="layout">
+      <nav class="sidebar" aria-label="章节导航">
+        <p class="sidebar__label">
+          目录
+        </p>
+        <ol class="sidebar__list">
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/01-architecture/"> <span class="sidebar__num">1</span> <span class="sidebar__title">架构总览与模块拆分</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/02-cli/"> <span class="sidebar__num">2</span> <span class="sidebar__title">命令行与运行时</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link sidebar__link--current" href="/zest/03-build-pipeline/"> <span class="sidebar__num">3</span> <span class="sidebar__title">构建流水线</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/04-content-model/"> <span class="sidebar__num">4</span> <span class="sidebar__title">内容模型：目录、元数据与路由</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/05-zeta/"> <span class="sidebar__num">5</span> <span class="sidebar__title">Zeta 模板引擎</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/06-zess/"> <span class="sidebar__num">6</span> <span class="sidebar__title">Zess 样式编译器</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/07-execution/"> <span class="sidebar__num">7</span> <span class="sidebar__title">执行层：FSI、页面求值与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/08-rendering/"> <span class="sidebar__num">8</span> <span class="sidebar__title">渲染层：HtmlNode、写出与格式化</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/09-markup-dsl/"> <span class="sidebar__num">9</span> <span class="sidebar__title">面向作者的 DSL：Zest.Markup</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/10-authoring/"> <span class="sidebar__num">10</span> <span class="sidebar__title">写作指南：页面、布局、分页与 hook</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/11-configuration/"> <span class="sidebar__num">11</span> <span class="sidebar__title">配置全表：_config.toml</span> </a>
+          </li>
+          <li class="sidebar__item">
+            <a class="sidebar__link" href="/zest/12-development/"> <span class="sidebar__num">12</span> <span class="sidebar__title">开发、测试与排查</span> </a>
+          </li>
+        </ol>
+      </nav>
+      <main class="main">
+        <article class="doc">
+          <div class="doc__body">
+            <h1 id="section">
+              第 3 章 构建流水线
+            </h1>
+            <p>
+              <strong>受众</strong>
+              ：编译器维护者、排查「为什么这个页面没更新 / 更新错了」的人。 <strong>前置</strong> ：第 1 章、第 4 章（模型与路由）。 <strong>代码</strong> ： <code>src/Zest.Compiler/Build/**</code> （11 个模块）。
+            </p>
+            <p>
+              本章按执行顺序讲完一次 <code>BuildRunner.execute</code> 的全部阶段。所有行号指向 <code>src/Zest.Compiler/Build/BuildRunner.fs</code> ，除非另行标注。
+            </p>
+            <hr />
+            <h2 id="section-1">
+              3.1 入口、返回值与语义
+            </h2>
+            <pre><code class="language-fsharp">// BuildRunner.fs:38
+let execute (config: SiteConfig) : BuildResult
+</code></pre>
+            <p>
+              <code>execute</code>
+              是 <strong>纯函数式编排</strong> ：没有任何 <code>try/with</code> 包住整个构建；每个阶段自己收集错误到 <code>errors: ResizeArray&lt;string&gt;</code> ，最后统一汇报。
+            </p>
+            <p>
+              <code>BuildResult</code>
+              （ <code>Model/BuildTypes.fs:40</code> ）关键字段：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    字段
+                  </th>
+                  <th>
+                    语义
+                  </th>
+                  <th>
+                    谁写
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>TotalPages</code>
+                  </td>
+                  <td>
+                    本次纳入管线的页面总数
+                  </td>
+                  <td>
+                    阶段 11
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>ProcessedPages</code>
+                  </td>
+                  <td>
+                    真正重新求值并写盘的页面数（不含 taxonomy/分页）
+                  </td>
+                  <td>
+                    阶段 11
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>CachedPages</code>
+                  </td>
+                  <td>
+                    被增量缓存跳过、复用的页面数
+                  </td>
+                  <td>
+                    阶段 11
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>AssetsCopied</code>
+                  </td>
+                  <td>
+                    复制/编译的资产文件数
+                  </td>
+                  <td>
+                    阶段 14
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>DurationMs</code>
+                    / <code>OutputDir</code>
+                  </td>
+                  <td>
+                    耗时与输出绝对路径
+                  </td>
+                  <td>
+                    收尾
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Errors</code>
+                  </td>
+                  <td>
+                    致命错误；非空 → <code>Success = false</code> ，CLI 退出码 1
+                  </td>
+                  <td>
+                    各阶段
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              CLI 侧 <code>BuildDriver</code> 负责把 <code>BuildResult</code> 打印成人类可读摘要（ <code>src/Zest.Cli/Runtime/BuildDriver.cs</code> ）。
+            </p>
+            <h3 id="section-2">
+              阶段 1-3：配置规范化、状态重置、目录解析
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:60   let config = config.Normalize()      // base_url 去尾斜杠、默认值补齐
+BuildRunner.fs:62   config.Validate()                   // 失败抛 SiteConfigException(InvalidConfig)
+BuildRunner.fs:66   FsiRunner.resetSession ()
+BuildRunner.fs:67   PageEvaluator.resetZetaCache ()
+BuildRunner.fs:69   let root = Directory.GetCurrentDirectory()
+</code></pre>
+            <ul>
+              <li>
+                <code>Normalize</code>
+                / <code>Validate</code> 在 <strong>碰文件系统之前</strong> 执行——配置错误不会产生半成品输出。
+              </li>
+              <li>
+                目录全部由 <code>SitePaths</code> 解析（ <code>:70-74</code> ）： <code>contentDir</code> 、 <code>outputDir</code> 、 <code>layoutsDir</code> 、 <code>dataDir</code> 、 <code>includesDir</code> 。
+→ 语义见 <a href="/zest/04-content-model/">第 4 章 4.2</a> 。
+              </li>
+            </ul>
+            <h3 id="section-3">
+              阶段 4：注册模板环境
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:80-85
+EngineHost.clearSearchDirs ()
+EngineHost.addSearchDir layoutsDir
+EngineHost.addSearchDir includesDir
+EngineHost.setMarkdownRenderer Markdown.toHtml
+</code></pre>
+            <p>
+              <code>EngineHost</code>
+              是 <strong>进程级单例</strong> ，所以任何&quot;跳过某阶段&quot;的优化都必须保证它被重置，否则上一次构建的搜索目录会残留。
+            </p>
+            <h3 id="section-4">
+              阶段 5：输出目录与安全清空
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:89-99
+if not (Directory.Exists outputDir) then Directory.CreateDirectory outputDir
+if not config.EnableIncrementalBuild then
+    if SitePaths.isSafeToClean root outputDir then 清空
+    else warn &quot;refusing to clean ...&quot;
+</code></pre>
+            <p>
+              <code>isSafeToClean</code>
+              （ <code>Model/SitePaths.fs:183</code> ）要求 <code>outputDir</code> 是 <code>root</code> 的严格子目录、非空、且不等于 <code>root</code> 。这是防 <code>rm -rf /</code> 的最后一道闸。
+            </p>
+            <h3 id="section-5">
+              阶段 6-8：载入布局 / 全局数据 / 包含片段，然后注入
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:101  let layouts    = LayoutChain.loadLayouts layoutsDir
+BuildRunner.fs:102  let globalData = GlobalData.loadGlobalData dataDir
+BuildRunner.fs:103  let includes   = LayoutChain.loadIncludes includesDir
+BuildRunner.fs:107  LayoutChain.setIncludesSignature (computeIncludesSignature includes)
+BuildRunner.fs:108  PageStore.setIncludes includes
+</code></pre>
+            <p>
+              只有 <strong>一个</strong> <code>_layouts</code> 目录被载入（ <code>SiteConfig.LayoutsDir</code> ），代码中不存在&quot;主题目录合并&quot;机制； <code>models</code> 注释里提到 theme 的地方仅指 <code>_data/params.toml</code> 的取值优先级（ <code>BuildRunner.fs:133-139</code> ）。
+            </p>
+            <p>
+              随后把站点级变量写入 <code>globalData</code> （ <code>:110-180</code> ），这是模板里能直接读到 <code>site.*</code> 的唯一来源：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    来源
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>site.title/description/url/author/language</code>
+                  </td>
+                  <td>
+                    <code>SiteConfig</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>site.&lt;任意 params&gt;</code>
+                  </td>
+                  <td>
+                    <code>[params]</code>
+                    逐层展开（ <code>params.colors.accent</code> → <code>site.params.colors.accent</code> ）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>menu.&lt;name&gt;</code>
+                  </td>
+                  <td>
+                    <code>[menu.&lt;name&gt;]</code>
+                    数组表
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pjaxScript</code>
+                  </td>
+                  <td>
+                    由 <code>Rendering.Pjax</code> 生成的 <code>&lt;script&gt;</code> 片段
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>site.locales</code>
+                  </td>
+                  <td>
+                    阶段 9 之后补写
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="prebuild-locales">
+              阶段 9-10：prebuild 与 locales
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:183-197  PrebuildScript.run prebuildPath config globalData
+BuildRunner.fs:200-206  LocaleLoader.loadLocales localesDir |&gt; ZetaFilters.setLocales
+</code></pre>
+            <ul>
+              <li>
+                <code>_prebuild.fsx</code>
+                可以 <code>addFilter</code> / <code>addGlobal</code> / <code>addGlobalFunction</code> ，这些会 <strong>改变增量缓存签名</strong> （见 3.7）。
+              </li>
+              <li>
+                <code>_locales/&lt;lang&gt;/*.{toml,json,yaml}</code>
+                会被展开成 <code>locale.&lt;lang&gt;.&lt;key&gt;</code> 。
+              </li>
+            </ul>
+            <h3 id="section-6">
+              阶段 11：内容管线
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:228-236
+let result = PagePipeline.processContent contentDir outputDir config globalData layouts includes progress
+errors.AddRange result.Errors
+</code></pre>
+            <p>
+              细节见 3.2 — 3.6。
+            </p>
+            <h3 id="taxonomy">
+              阶段 12-13：taxonomy 与分页
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:242-244  TaxonomyGenerator.generate contentDir outputDir config globalData layouts includes ctx
+BuildRunner.fs:250-252  PaginationGenerator.generate ... paginateFiles
+</code></pre>
+            <p>
+              两者都在内容管线 <strong>之后</strong> ，因为它们需要 <code>PageStore</code> 里已经填好的页面集合。细节见 3.8。
+            </p>
+            <h3 id="finalize">
+              阶段 14-15：资产、缓存、finalize
+            </h3>
+            <pre><code class="language-fsharp">BuildRunner.fs:255  AssetWriter.copyAssets root outputDir config
+BuildRunner.fs:258  IncrementalCache.saveCache outputDir config globalData (prebuild filters) (locale 数)
+BuildRunner.fs:274  if config.FinalizeOnError || errors.IsEmpty then FinalizeScript.run ...
+</code></pre>
+            <p>
+              <strong>这里没有 HTML/CSS/JS 美化或压缩。</strong>
+              源码注释（ <code>:260-265</code> ）明确：输出整形属于 <code>_finalize.fsx</code> 的职责，因为它看到的是完整输出树而不是单页临时结果。
+            </p>
+            <hr />
+            <h2 id="pagepipeline">
+              3.2 <code>PagePipeline</code> ：五个命名阶段
+            </h2>
+            <p>
+              <code>PagePipeline.fs:166</code>
+              的 <code>processContent</code> 被刻意拆成五个阶段（文件头注释 <code>:1-10</code> 说明了拆分原因：避免增量判定散落四处导致漂移）。
+            </p>
+            <pre><code class="language-fsharp">// PagePipeline.fs:166
+let internal processContent (contentDir) (outputDir) (config) (globalData)
+                            (layouts) (includes) (progress) : ContentPipelineResult
+</code></pre>
+            <p>
+              返回 <code>ContentPipelineResult</code> （ <code>PagePipeline.fs:25</code> ）： <code>TotalFiles</code> / <code>Processed</code> / <code>Cached</code> / <code>Pages</code> / <code>Errors</code> 。
+            </p>
+            <h3 id="a">
+              阶段 A：发现（一次遍历，内存分区）
+            </h3>
+            <pre><code class="language-fsharp">PagePipeline.fs:187-203
+Directory.EnumerateFiles(contentDir, &quot;*.*&quot;, AllDirectories)
+|&gt; 过滤 FileTypes.isReservedFile        // _config.toml、_prebuild.fsx、_finalize.fsx 等
+|&gt; 过滤 SitePaths.isExcludedWithConfig  // include/exclude glob
+|&gt; Array.partition (isHtml)             // .html/.htm → 原生 Zeta 通道
+</code></pre>
+            <p>
+              路由扩展名白名单（ <code>:46-48</code> ）： <code>.zeta</code> 、 <code>.njk</code> 、 <code>.md</code> 、 <code>.markdown</code> ，外加整名匹配的 <code>.zest.fsx</code> （ <code>:57-59</code> ）。
+            </p>
+            <ul>
+              <li>
+                <code>page.fsx</code>
+                <strong>不会</strong>
+                被路由；只有 <code>page.zest.fsx</code> 才是页面。原因是 <code>Path.GetExtension &quot;page.zest.fsx&quot;</code> 返回 <code>&quot;.fsx&quot;</code> ，无法区分（注释 <code>:53-55</code> ）。
+              </li>
+            </ul>
+            <h3 id="b.html-zeta">
+              阶段 B： <code>*.html</code> 原生 Zeta 预处理
+            </h3>
+            <p>
+              <code>processHtmlFiles</code>
+              （ <code>:96</code> 起）对每个 <code>assets</code> -外的 <code>.html</code> 文件：
+            </p>
+            <ul>
+              <li>
+                含 <code>{{</code> 或 <code>{%</code> → 用 Zeta 渲染（注入 <code>site.*</code> 、 <code>page.title</code> 、 <code>page.&lt;frontmatter&gt;</code> 、 <code>pages/tags/collections</code> ）；
+              </li>
+              <li>
+                否则 <strong>原字节拷贝</strong> （不做任何编码转换）；
+              </li>
+              <li>
+                输出路径经 <code>SitePaths.normalizeOutputRel</code> + <code>assertWithinOutput</code> 校验。
+              </li>
+            </ul>
+            <h3 id="c-api">
+              阶段 C：元数据抽取（求值前置，可并行，供集合 API 使用）
+            </h3>
+            <pre><code class="language-fsharp">PagePipeline.fs:211-245
+allFiles |&gt; mapFiles (fun f -&gt; f, extractMetaWithText f config text)
+</code></pre>
+            <ul>
+              <li>
+                <code>mapFiles</code>
+                （ <code>:220</code> ）在 <code>[build] parallel = true</code> 时是 <code>Array.Parallel.map</code> ，否则是 <code>Array.map</code> ——两者签名相同，所以阶段体不用复制一份。
+              </li>
+              <li>
+                失败必须 <strong>报错而不是丢弃</strong> （注释 <code>:230-233</code> ）：静默丢页会产出&quot;绿色构建 + 缺内容&quot;。
+              </li>
+              <li>
+                草稿（ <code>page.Draft = true</code> ）被排除；声明了 <code>@paginate</code> 的文件也被排除，因为 <code>PaginationGenerator</code> 独占它的 URL（ <code>:238-242</code> 、 <code>:248</code> ）。
+              </li>
+              <li>
+                结果一次性写入 <code>PageStore.setAllPages metaPages</code> （ <code>:244</code> ），然后 <code>FsiRunner.resetSession ()</code> （ <code>:245</code> ）——批量求值需要一个干净的 FSI 会话。
+              </li>
+            </ul>
+            <h3 id="dmarkdown-f">
+              阶段 D：求值（Markdown 并行 / F# 批量）
+            </h3>
+            <pre><code class="language-fsharp">PagePipeline.fs:263-286  Markdown：Parallel.ForEach，逐文件 needsRebuild 判定
+PagePipeline.fs:288-320  F# 页面：filter 后 FsiRunner.evaluatePageScriptsBatch（:296）
+PagePipeline.fs:322-350  F# 页面兜底：脚本失败 → 回退 Markdown 模式（带 warn）
+</code></pre>
+            <p>
+              这里的 <code>Parallel.ForEach</code> 都带 <code>parallelOptions config</code> （ <code>:67</code> ）： <code>[build] parallel = false</code> 时 <code>MaxDegreeOfParallelism = 1</code> ，即退化为串行；默认 <code>true</code> 用调度器自己的上限。
+            </p>
+            <p>
+              <strong>兜底逻辑很重要</strong>
+              ：F# 脚本求值失败不会让构建失败，而是 <code>Diagnostics.warn</code> 后按 Markdown 模式再求值一次（ <code>:323</code> ）。因此&quot;页面变成了 markdown 渲染结果&quot;通常意味着上游 F# 报错了，请看日志里的 <code>Script evaluation failed</code> 。
+            </p>
+            <h3 id="e">
+              阶段 E：写盘（一次批量套布局 + 原子写）
+            </h3>
+            <pre><code class="language-fsharp">PagePipeline.fs:332-396
+LayoutChain.applyLayoutsBatched tasks layouts includes config globalData   // 一次批量
+for page in rebuildPages:
+    assertWithinOutput → mkdir → AtomicFile.write → IncrementalCache.updateCacheWithHash
+</code></pre>
+            <p>
+              写盘阶段同时完成 <strong>依赖登记</strong> （ <code>:362-369</code> ）：布局链上每一层的文件路径 + 该层引用到的 include 文件的绝对路径，都通过 <code>IncrementalCache.recordDependency</code> 记到当前页面名下。这决定了后续&quot;改布局只重建相关页面&quot;能否成立。
+            </p>
+            <blockquote>
+              <p>
+                单页写失败只计入 <code>errors</code> ，不中断整个构建（注释 <code>:378</code> ）。
+              </p>
+            </blockquote>
+            <hr />
+            <h2 id="section-7">
+              3.3 页面来源与求值分支
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    源文件
+                  </th>
+                  <th>
+                    分支
+                  </th>
+                  <th>
+                    求值函数
+                  </th>
+                  <th>
+                    布局来源
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>*.md</code>
+                    / <code>*.markdown</code>
+                  </td>
+                  <td>
+                    Markdown
+                  </td>
+                  <td>
+                    <code>PageEvaluator.evaluateWithText</code>
+                    （ <code>Execution/PageEvaluator.fs:253</code> ）
+                  </td>
+                  <td>
+                    front matter <code>layout</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>*.zeta</code>
+                    / <code>*.njk</code>
+                  </td>
+                  <td>
+                    模板
+                  </td>
+                  <td>
+                    同上（内容当 Markdown/原样处理，走 Zeta 渲染）
+                  </td>
+                  <td>
+                    同上
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>*.zest.fsx</code>
+                  </td>
+                  <td>
+                    F# 脚本
+                  </td>
+                  <td>
+                    <code>FsiRunner.evaluatePageScriptsBatch</code>
+                    （ <code>:569</code> ）→ <code>PageEvaluator.buildPage</code> （ <code>:214</code> ）
+                  </td>
+                  <td>
+                    <code>// @layout</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>*.html</code>
+                    / <code>*.htm</code>
+                  </td>
+                  <td>
+                    原生
+                  </td>
+                  <td>
+                    <code>processHtmlFiles</code>
+                    内联 Zeta
+                  </td>
+                  <td>
+                    无（不套布局）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>*.zess</code>
+                    / <code>*.css</code> / <code>*.js</code> / 图片
+                  </td>
+                  <td>
+                    资产
+                  </td>
+                  <td>
+                    <code>AssetWriter.copyAssets</code>
+                  </td>
+                  <td>
+                    无
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              <strong>Zest Page 的输出协议</strong>
+              ：脚本把 HTML <code>printfn</code> 到 stdout， <code>FsiRunner</code> 在标记之间截取整段 stdout 作为页面 HTML； <code>// @title</code> 等注解行在编译前被剥离（ <code>FsiRunner.fs</code> 的 <code>stripHeaderLines</code> ）。所以 <code>printfn</code> 之外的任何 stdout 输出（例如调试打印）都会被拼进 HTML。
+            </p>
+            <hr />
+            <h2 id="layoutchain">
+              3.4 <code>LayoutChain</code> ：布局链、包含片段与批量套用
+            </h2>
+            <p>
+              <strong>职责</strong>
+              ：把&quot;布局名&quot;解析成&quot;从内到外的布局链&quot;，并对每层执行 ① <code>{{ include name }}</code> 文本替换 ②Zeta 渲染（或 FSI 求值）。
+            </p>
+            <h3 id="section-8">
+              加载规则
+            </h3>
+            <pre><code class="language-fsharp">LayoutChain.fs:15-18   允许的布局扩展名：.html .htm .zeta .njk .zest.fsx .fsx
+LayoutChain.fs:24      loadLayouts  → Map&lt;去扩展名后的名字, (路径, 全文)&gt;
+LayoutChain.fs:58      loadIncludes → IDictionary&lt;文件名, 全文&gt;
+</code></pre>
+            <ul>
+              <li>
+                <strong>每次构建都重新读盘</strong>
+                ，不做时间戳缓存：编辑器保存可能不改 mtime（注释 <code>:20-23</code> ）。
+              </li>
+              <li>
+                同名冲突（ <code>a/page.html</code> 与 <code>b/page.html</code> ）→ 按路径排序后取第一个，并对被遮蔽者打 <code>WARN</code> （ <code>:41-47</code> 、 <code>:69-74</code> ）。
+              </li>
+            </ul>
+            <h3 id="section-9">
+              链解析
+            </h3>
+            <pre><code class="language-fsharp">LayoutChain.fs:181  nestedLayoutOf：三种嵌套写法
+                    +++ layout = &quot;base&quot; +++        （TOML front matter）
+                    &lt;!-- @layout base --&gt;          （HTML 注释）
+                    // @layout base                （F# 注释）
+LayoutChain.fs:204  layoutChain：返回 (name, path, isFsx) list，顶部布局在前
+</code></pre>
+            <ul>
+              <li>
+                深度上限 10 且 <code>visited</code> 去重，防止 A→B→A 死循环（ <code>:209-210</code> ）。
+              </li>
+              <li>
+                <strong><code>.zest.fsx</code>/<code>.fsx</code>布局走 FSI</strong>
+                ，其余一律走 Zeta（ <code>:295-300</code> ）。路由只看扩展名，不看配置。
+              </li>
+            </ul>
+            <h3 id="f">
+              渲染单层（非 F#）
+            </h3>
+            <p>
+              <code>renderNonFsx</code>
+              （ <code>:227</code> ）注入的变量：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    键
+                  </th>
+                  <th>
+                    说明
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>content</code>
+                    / <code>page.content</code>
+                  </td>
+                  <td>
+                    内层 HTML
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>page.*</code>
+                  </td>
+                  <td>
+                    front matter 全字段； <code>page.tags</code> 是 <strong>string[]</strong> ， <code>page.categories</code> 是 list
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>page.categories_csv</code>
+                    / <code>page.updated</code>
+                  </td>
+                  <td>
+                    便捷字符串
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>includes</code>
+                    中的每个键
+                  </td>
+                  <td>
+                    直接以文件名作为变量名
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>site.&lt;k&gt;</code>
+                    与裸 <code>&lt;k&gt;</code>
+                  </td>
+                  <td>
+                    globalData 的原生对象（数组/字典可继续遍历）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>pages</code>
+                    / <code>tags</code> / <code>collections</code>
+                  </td>
+                  <td>
+                    <code>PageStore</code>
+                    的只读快照
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              渲染失败不抛出，而是输出 <code>&lt;!-- Template error: ... --&gt;</code> 并写 stderr（ <code>:285-287</code> ）。
+            </p>
+            <h3 id="section-10">
+              批量套用
+            </h3>
+            <pre><code class="language-fsharp">LayoutChain.fs:318  applyLayoutsBatched tasks layouts includes config globalData : Map&lt;SourcePath, html&gt;
+</code></pre>
+            <p>
+              算法（ <code>:329-364</code> ）：先为每页解析链，求最大层级数，然后 <strong>按层级</strong> 迭代——每一层把需要 FSI 的页面合并成一次 <code>evaluateLayoutScriptsBatch</code> ，Zeta 层在进程内渲染。取代了&quot;每页进一次 FSI&quot;，这是全站构建最主要的性能手段。
+            </p>
+            <h3 id="section-11">
+              缓存
+            </h3>
+            <ul>
+              <li>
+                <code>applyLayoutCached</code>
+                （ <code>:162</code> ）：键 = <code>路径 | 布局内容哈希 | include 集合签名</code> ，避免重复做 include 替换。
+              </li>
+              <li>
+                <code>setIncludesSignature</code>
+                （ <code>:156</code> ）：include 集合签名变化就清空该缓存。
+              </li>
+              <li>
+                Zeta 过滤器只对每个 <code>Engine</code> 实例注册一次（ <code>registeredLayoutEngines</code> ， <code>:173</code> ），因为页面并行渲染。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-12">
+              3.5 增量缓存
+            </h2>
+            <p>
+              <strong>位置</strong>
+              ： <code>Build/IncrementalCache.fs</code> （模块注释 <code>:9-29</code> 是权威说明）。缓存写在 <strong>输出目录</strong> 内：
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    文件
+                  </th>
+                  <th>
+                    内容
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>&lt;output&gt;/.zest-cache.log</code>
+                  </td>
+                  <td>
+                    每页：时间戳、输出路径、内容哈希
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>&lt;output&gt;/.zest-deps.log</code>
+                  </td>
+                  <td>
+                    <code># templates</code>
+                    段（模板→哈希）+ <code># deps</code> 段（模板→依赖它的页面）
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>&lt;output&gt;/assets/.zess-cache.log</code>
+                  </td>
+                  <td>
+                    Zess 编译缓存与依赖（ <code>AssetWriter</code> 维护）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="section-13">
+              三重判定
+            </h3>
+            <pre><code class="language-fsharp">IncrementalCache.fs:495  needsRebuildWithText config outputDir path text
+</code></pre>
+            <ol>
+              <li>
+                <strong>输入签名</strong>
+                （ <code>:88 computeInputsSignature</code> ）： <code>config</code> 、 <code>globalData</code> 、prebuild 的过滤器/函数名、locale 集合。任何变化 → 全量重建（缓存头部 token 不匹配即整体作废）。
+              </li>
+              <li>
+                <strong>引擎签名</strong>
+                ： <code>Zest.Compiler.dll</code> 的 mtime+size，写在缓存首行。升级/重编译后自动全量重建（ <code>:25-29</code> ）。
+              </li>
+              <li>
+                <strong>页面级</strong>
+                ：内容哈希（ <code>:69 contentHashOf</code> ，SHA-256 前 8 字节 hex）+ 依赖图。改一个布局 → 只重建依赖它的页面。
+              </li>
+            </ol>
+            <h3 id="api">
+              关键 API
+            </h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    符号
+                  </th>
+                  <th>
+                    行
+                  </th>
+                  <th>
+                    用途
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>loadCache</code>
+                  </td>
+                  <td>
+                    <code>:384</code>
+                  </td>
+                  <td>
+                    构建开始载入两个文件
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>saveCache</code>
+                  </td>
+                  <td>
+                    <code>:453</code>
+                  </td>
+                  <td>
+                    构建结束写回
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>needsRebuildWithText</code>
+                  </td>
+                  <td>
+                    <code>:495</code>
+                  </td>
+                  <td>
+                    单页是否需要重建
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>updateCacheWithHash</code>
+                  </td>
+                  <td>
+                    <code>:518</code>
+                  </td>
+                  <td>
+                    写盘后登记 <code>(时间戳, 输出路径, 内容哈希)</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>recordDependency</code>
+                  </td>
+                  <td>
+                    <code>:244</code>
+                  </td>
+                  <td>
+                    记录 <code>页面 → 模板/包含文件</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>computeIncludesSignature</code>
+                  </td>
+                  <td>
+                    <code>:77</code>
+                  </td>
+                  <td>
+                    include 集合签名
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>clearDiskCache</code>
+                    / <code>clearCache</code>
+                  </td>
+                  <td>
+                    <code>:352</code>
+                    / <code>:340</code>
+                  </td>
+                  <td>
+                    <code>zest clean</code>
+                    与测试用
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <h3 id="section-14">
+              使用示例
+            </h3>
+            <pre><code class="language-bash">zest build              # 默认增量
+zest build --no-incremental   # 强制全量（等价 EnableIncrementalBuild=false）
+zest clean              # 删除输出目录与缓存
+</code></pre>
+            <h3 id="section-15">
+              注意事项
+            </h3>
+            <ul>
+              <li>
+                <strong>时间戳只是快速提示</strong>
+                ，内容哈希才是真相（ <code>:18-23</code> ）。只 <code>touch</code> 文件不会触发重建。
+              </li>
+              <li>
+                缓存字段做 TSV 转义（ <code>\t</code> 、 <code>\n</code> 、 <code>,</code> → <code>\c</code> ， <code>:99-111</code> ），不要手写解析。
+              </li>
+              <li>
+                缓存头部是版本化的： <code>CACHE_FORMAT_VERSION = 4</code> （ <code>:36</code> ）。改格式必须递增，否则旧缓存会被错误解读。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="zess">
+              3.6 资产复制与 Zess 集成
+            </h2>
+            <pre><code class="language-fsharp">AssetWriter.copyAssets (root: string) (outputDir: string) (config: SiteConfig) : unit   // AssetWriter.fs:12
+</code></pre>
+            <p>
+              行为：
+            </p>
+            <ul>
+              <li>
+                递归复制 <code>&lt;root&gt;/assets/**</code> → <code>&lt;outputDir&gt;/assets/**</code> ；
+              </li>
+              <li>
+                <strong>跳过</strong>
+                以 <code>_</code> 开头的 <code>.zess</code> （部分文件， <code>_vars.zess</code> ），不产出 CSS；
+              </li>
+              <li>
+                <code>.zess</code>
+                编译为同名 <code>.css</code> ，并携带 source map；
+              </li>
+              <li>
+                <strong>不做</strong>
+                资产指纹：曾经声明过的 <code>[build] cache_busting</code> 已随死配置键一起移除；需要时在 <code>_finalize.fsx</code> 里用 <code>rewriteFiles</code> 自行加 <code>?v=…</code> ；
+              </li>
+              <li>
+                复用 <code>assets/.zess-cache.log</code> ，内容未变且依赖未变就跳过编译（ <code>Zess.Cache</code> ）。
+              </li>
+            </ul>
+            <p>
+              <code>zess</code>
+              也可独立编译单文件：
+            </p>
+            <pre><code class="language-bash">zest zess styles/main.zess -o dist/main.css
+zest zess styles/main.zess --map
+</code></pre>
+            <p>
+              （实现见 <code>src/Zest.Cli/Command/ZessCommand.cs</code> → <code>Zess.processFileTo</code> 。）
+            </p>
+            <hr />
+            <h2 id="taxonomy-1">
+              3.7 taxonomy 与分页生成器
+            </h2>
+            <h3 id="taxonomygenerator.generate">
+              <code>TaxonomyGenerator.generate</code>
+            </h3>
+            <pre><code class="language-fsharp">// TaxonomyGenerator.fs:242 起
+generate contentDir outputDir config globalData layouts includes ctx
+</code></pre>
+            <ul>
+              <li>
+                归档页路径： <code>/&lt;plural&gt;/&lt;term-slug&gt;/index.html</code> ；索引页： <code>/&lt;plural&gt;/index.html</code> 。
+              </li>
+              <li>
+                模板查找顺序（见文件内 <code>resolveTemplate</code> ）： <code>_layouts/&lt;singular&gt;.&lt;ext&gt;</code> → <code>_layouts/&lt;taxonomy&gt;.&lt;ext&gt;</code> → 内置默认模板；索引页用 <code>&lt;plural&gt;</code> → <code>terms</code> 。
+              </li>
+              <li>
+                <strong>已存在的同名内容页优先</strong>
+                ：内容目录里已有该路径就不覆盖。
+              </li>
+              <li>
+                外层再套一层 <code>base</code> 布局（若存在），否则 <code>DefaultLayout</code> 。
+              </li>
+              <li>
+                渲染与写盘复用 <code>ArchiveSupport.batchRenderAndWrite</code> 。
+              </li>
+            </ul>
+            <h3 id="paginationgenerator.generate">
+              <code>PaginationGenerator.generate</code>
+            </h3>
+            <pre><code class="language-fsharp">// PaginationGenerator.fs:285 起
+generate ... (paginateFiles: ConcurrentDictionary&lt;string,bool&gt;)
+</code></pre>
+            <ul>
+              <li>
+                第 1 页沿用原 URL，第 2 页起为 <code>&lt;原路径&gt;page/&lt;n&gt;/index.html</code> 。
+              </li>
+              <li>
+                模板里可用 <code>pagination.items</code> / <code>pagination.page</code> / <code>pagination.total_pages</code> / <code>pagination.prev_url</code> / <code>pagination.next_url</code> （通过注入的字典绑定，参见 <code>Zest.Cli/Starter/content/index.zest.fsx</code> 的真实用法）。
+              </li>
+              <li>
+                每页数量来自 front matter <code>@paginate N</code> 或 <code>[pagination] per_page</code> 。
+              </li>
+            </ul>
+            <p>
+              <code>ArchiveSupport</code>
+              （ <code>Build/ArchiveSupport.fs</code> ）是两者的共用底座：构造 <code>tags</code> / <code>collections</code> 的 Zeta 视图、批量渲染并原子写出、统一错误收集。它是 🔒 内部模块，但改动它会同时影响 taxonomy 与分页，属高风险区域。
+            </p>
+            <hr />
+            <h2 id="section-16">
+              3.8 原子写与路径安全
+            </h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    能力
+                  </th>
+                  <th>
+                    符号
+                  </th>
+                  <th>
+                    位置
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    原子写文件（临时文件 + 替换）
+                  </td>
+                  <td>
+                    <code>AtomicFile.write</code>
+                  </td>
+                  <td>
+                    <code>Build/AtomicFile.fs</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    输出路径规范化
+                  </td>
+                  <td>
+                    <code>SitePaths.normalizeOutputRel</code>
+                  </td>
+                  <td>
+                    <code>Model/SitePaths.fs:158</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    禁止逃出输出目录
+                  </td>
+                  <td>
+                    <code>SitePaths.assertWithinOutput</code>
+                  </td>
+                  <td>
+                    <code>Model/SitePaths.fs:172</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    安全清空判定
+                  </td>
+                  <td>
+                    <code>SitePaths.isSafeToClean</code>
+                  </td>
+                  <td>
+                    <code>Model/SitePaths.fs:183</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              页面脚本与 hook 脚本都能写文件，因此 <strong>每个写入口都必须经过<code>assertWithinOutput</code></strong> ；这是唯一可靠的边界检查点。
+            </p>
+            <hr />
+            <h2 id="section-17">
+              3.9 进度与耗时
+            </h2>
+            <ul>
+              <li>
+                <code>BuildProgress</code>
+                （ <code>Build/BuildProgress.fs</code> ）持有 <code>Phase</code> 、 <code>TotalFiles</code> 、 <code>Processed</code> 、 <code>Cached</code> 、 <code>Errors</code> ，由 CLI 的 <code>BuildAnimator</code> 轮询绘制进度条。
+              </li>
+              <li>
+                阶段枚举： <code>BuildPhase.Discovering → Evaluating → Writing → PostProcessing</code> （ <code>PagePipeline.fs:215/258/338</code> 与 <code>BuildRunner</code> 中设置）。
+              </li>
+              <li>
+                <code>TotalFiles</code>
+                包含 <code>*.html</code> ，且每个生成文件都打一次 tick，进度条才与总数对齐（ <code>PagePipeline.fs:159-161</code> ）。
+              </li>
+            </ul>
+            <hr />
+            <h2 id="section-18">
+              3.10 注意事项
+            </h2>
+            <ol>
+              <li>
+                <strong>不要在多线程阶段共享非线程安全集合。</strong>
+                管线把 <code>globalData</code> / <code>includes</code> 复制进 <code>ConcurrentDictionary</code> （ <code>PagePipeline.fs:179-180</code> ），就是为了避免 <code>Dictionary</code> 并发枚举崩坏。
+              </li>
+              <li>
+                <strong><code>PageStore</code>是全局可变状态。</strong>
+                每次构建前由 <code>setAllPages</code> 重置；并行阶段只读。
+              </li>
+              <li>
+                <strong>布局链是静态解析的。</strong>
+                链条在渲染前一次算好，不代表&quot;运行时可以动态换布局&quot;。
+              </li>
+              <li>
+                <strong><code>_</code>开头的<code>.zess</code>不产物</strong>
+                ，但 <code>_layouts/_xxx.zeta</code> <strong>仍然会</strong> 被 <code>loadLayouts</code> 载入并按名字可用（没有下划线约定）。
+              </li>
+              <li>
+                <strong>构建失败仍可能跑 finalize</strong>
+                （ <code>FinalizeOnError</code> 默认 <code>true</code> ）。写 <code>_finalize.fsx</code> 时不要假设 <code>_site</code> 是完整的。
+              </li>
+              <li>
+                <strong>不要在<code>PagePipeline</code>里加美化/压缩</strong>
+                ——它与 <code>_finalize.fsx</code> 的职责边界是刻意的（ <code>PagePipeline.fs:354-356</code> ）。
+              </li>
+            </ol>
+          </div>
+          <nav class="doc__foot" aria-label="页面导航">
+            <a class="doc__back" href="/zest/">← 返回目录</a>
+            <a class="doc__source" href="https://github.com/exyonefs/zest/tree/main/handbook/content">在 GitHub 上查看源码</a>
+          </nav>
+        </article>
+      </main>
+    </div>
+    <footer class="footer">
+      <div class="footer__inner">
+        <p class="footer__text">
+          © 2026 Zest Contributors · 依据 <code>51a15e3</code> 的代码整理
+        </p>
+        <p class="footer__text">
+          由 Zest 构建 · <a href="https://github.com/exyonefs/zest">github.com/exyonefs/zest</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
