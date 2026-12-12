@@ -35,7 +35,7 @@
 
 - **Fast.** Pages are compiled in parallel, cached aggressively, and served by a dev server with live reload. Large sites stay responsive because the build pipeline is embarrassingly parallel by design.
 
-- **F# everywhere.** Pages can be written as ordinary F# programs using a type-safe HTML DSL — loops, conditionals, functions, and data, with no template-language workarounds. Markdown remains available whenever prose is preferable to code.
+- **F# everywhere.** Pages can be written as ordinary F# programs using a type-safe HTML DSL — loops, conditionals, functions, and data, with no template-language workarounds. Markdown and Djot remain available whenever prose is preferable to code.
 
 - **No lock-in.** Zest ships exactly one template language — **Zeta**, a Nunjucks-compatible engine — written in `.zeta` files (with `.njk` accepted as the Nunjucks-compatible extension) — and one script layer, `.zest.fsx`. Output is plain, static HTML that can be hosted anywhere.
 
@@ -54,6 +54,8 @@
 - **Inline Markdown** — Write Markdown directly inside a `.zest.fsx` page using the `md` helper, and mix it with the HTML DSL: `md """# Title\n**bold**"""`.
 
 - **Markdown posts** — Standard `.md` files with frontmatter support.
+
+- **Djot posts** — `.djot` files are rendered by **Zest.Djot**, an F# port of the reference [djot.lua](https://github.com/jgm/djot.lua) parser and HTML renderer. It is published as a standalone NuGet package, so the same engine can be consumed outside Zest. Djot attributes, footnotes, tables, fenced divs, math and smart punctuation all behave as in the reference implementation.
 
 - **Full Markdown syntax** — Parsing is backed by [Markdig](https://github.com/xoofx/markdig) (CommonMark + extensions): pipe tables, task lists, footnotes, auto-identifier heading anchors, autolinks, definition lists, figures, and raw inline HTML. Fenced code keeps its `language-*` class, which is the hand-off point for a client-side highlighter (highlight.js / Prism) injected from `_finalize.fsx`.
 
@@ -109,6 +111,23 @@ tags = ["zest", "fsharp"]
 layout = "post"
 +++
 This is a blog post.
+```
+
+### Djot posts
+
+`.djot` files use the same `+++` frontmatter and are rendered by Zest.Djot:
+
+```djot
++++
+title = "Hello, djot"
+tags = ["zest", "djot"]
+layout = "post"
++++
+# Djot
+
+Djot is _light_{.inline} markup with footnotes.[^1]
+
+[^1]: Rendered by the bundled F# engine.
 ```
 
 ### Pages as F# (`.zest.fsx`)
@@ -317,12 +336,13 @@ Anything not listed — `[[taxonomies]]`, `[menu.*]`, `[[defaults]]`,
 | **Zest.Cli**      | C#       | CLI entry point and host: command routing, configuration, dev server, file watching, logging, embedded starters. |
 | **Zest.Compiler** | F#       | Turns sources into a site: content pipeline, Zeta templates, Zess, FSI scripting, and the shared primitives used by the authoring DSL. |
 | **Zest.Markup**   | F#       | The API surface a page author writes against: the HTML/Zess markup builders, SEO and feed helpers, page queries. |
+| **Zest.Djot**     | F#       | Djot parser, AST, HTML and AST renderers, and the markup adapter contract. Ships as the standalone `Zest.Djot` NuGet package. |
 
 ### Repository Layout
 
 | Path               | Purpose                                                                 |
 |--------------------|-------------------------------------------------------------------------|
-| `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#). |
+| `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#), plus `Zest.Djot` (F#), which is also published as a standalone NuGet package. |
 | `.config/zest/`    | CLI configuration, split by concern: `meta.toml` (identity, branding) and `help.toml` (all help copy). Embedded into the tool as manifest resources. |
 | `.claude/`         | Claude Code settings and permissions. The engineering contract itself lives in `CLAUDE.md` at the root. |
 | `.devcontainer/`   | Reproducible development container: `devcontainer.json` plus a .NET SDK `Dockerfile`. |
@@ -339,6 +359,7 @@ its module names are the public DSL surface page authors write against.
 src/Zest.Cli/            C#   Program, Cli/, Command/, Config/, Runtime/, Starter/
 src/Zest.Compiler/       F#   Primitives/ Model/ Zess/ Build/ Zeta/ Rendering/ Execution/
 src/Zest.Markup/         F#   Dsl/ Primitives/ Css/ Component/ Query/ Metadata/
+src/Zest.Djot/           F#   Primitives/ Model/ Parsing/ Rendering/ Adapter/
 ```
 
 | Directory           | Holds                                                                |
@@ -351,6 +372,9 @@ src/Zest.Markup/         F#   Dsl/ Primitives/ Css/ Component/ Query/ Metadata/
 | `Zest.Compiler/Rendering`  | HTML nodes, HTML writing, formatting, Markdown, page construction.   |
 | `Zest.Compiler/Media`      | The built-in image processor: resize, re-encode, variants, reference rewriting. |
 | `Zest.Compiler/Execution`  | `dotnet fsi` execution, the page index, and Zest's template filters. |
+| `Zest.Djot/Parsing`        | The djot block/inline parsers and AST construction.                  |
+| `Zest.Djot/Rendering`      | HTML output and the pretty AST printer.                              |
+| `Zest.Djot/Adapter`        | `IMarkupRenderer` / `MarkupFormat` — the contract a host uses to plug Djot in. |
 | `Zest.Cli/Runtime`         | The CLI process's runtime facilities: HTTP servers, watching, logging. |
 | `Zest.Cli/Cli`             | Argument parsing, options, help text.                                |
 | `Zest.Cli/Command`         | One type per subcommand (`build`, `clean`, `init`, `serve`).         |
@@ -372,6 +396,7 @@ Zest distinguishes two kinds of F# script. Only one of them becomes a page.
 | `*.zest.fsx`   | **Zest Pages** — F# script templates with routing semantics      | Compiled via `dotnet fsi`, then given a URL         |
 | `*.fsx`        | Ordinary F# scripts — **Zest does not route them**               | Ignored by discovery                                |
 | `*.md`         | Standard Markdown                                                | Rendered to HTML                                    |
+| `*.djot`       | Djot markup                                                      | Rendered by Zest.Djot                               |
 | `*.zess`       | Zess stylesheets (CSS superset)                                  | Compiled to `.css`                                  |
 | `*.toml`       | Configuration and data (no YAML)                                 | Parsed at build time                                |
 | `_config.toml` | **Site configuration** — project root only                       | Parsed before the build                             |
@@ -680,6 +705,9 @@ dotnet build zest.sln
 dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -r win-x64 --self-contained false
 # Linux:  -r linux-x64
 # macOS:  -r osx-arm64
+
+# Pack the standalone Djot adapter (PackageId=Zest.Djot)
+dotnet pack src/Zest.Djot/Zest.Djot.fsproj -c Release -o ./nupkg
 ```
 
 ---

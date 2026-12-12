@@ -72,6 +72,7 @@
     <Compile Include="Rendering/HtmlWriter.fs" />
     <Compile Include="Rendering/Formatting.fs" />
     <Compile Include="Rendering/Markdown.fs" />
+    <Compile Include="Rendering/Djot.fs" />
     <!-- Authoring holds the single implementation of the inline content DSL
          (raw / md / markdown / js / javascript); PageBuilder delegates to it. -->
     <Compile Include="Rendering/Authoring.fs" />
@@ -107,6 +108,9 @@
 
   <ItemGroup>
     <PackageReference Include="Tomlyn" Version="0.17.0" />
+    <!-- Djot markup: the standalone Zest.Djot package (an F# port of
+         djot.lua) backs `.djot` content pages and the `djot` helper. -->
+    <ProjectReference Include="..\Zest.Djot\Zest.Djot.fsproj" />
     <!-- Markdown parsing (CommonMark + tables / task lists / footnotes /
          auto-identifiers / autolinks / inline HTML) and image processing
          (decode, resize, re-encode) for the built-in media pipeline. Both

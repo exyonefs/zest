@@ -83,6 +83,8 @@ module PageEvaluator =
         match ext with
         | FileTypes.Markdown | FileTypes.MarkdownLong ->
             Markdown.toHtml bodyText
+        | FileTypes.Djot ->
+            Djot.toHtml bodyText
         | _ ->
             let lines =
                 fullText.Split('\n')
@@ -172,7 +174,7 @@ module PageEvaluator =
             let title =
                 meta.Title
                 |> Option.orElse (
-                    if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong then
+                    if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || ext = FileTypes.Djot then
                         let m = headingPattern.Match(bodyText)
                         if m.Success then Some(m.Groups.[1].Value.Trim()) else None
                     else None)
@@ -343,7 +345,7 @@ module PageEvaluator =
                 let title =
                     meta.Title
                     |> Option.orElse (
-                        if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong then
+                        if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || ext = FileTypes.Djot then
                             let m = headingPattern.Match(bodyText)
                             if m.Success then Some(m.Groups.[1].Value.Trim()) else None
                         else None)

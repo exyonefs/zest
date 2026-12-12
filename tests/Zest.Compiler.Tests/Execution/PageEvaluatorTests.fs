@@ -21,6 +21,15 @@ module PageEvaluatorTests =
         Assert.Equal("posts/hello/index.html", page.OutputPath)
 
     [<Fact>]
+    let ExtractMetaWithText_DjotHeading_BecomesTitle () =
+        resetCaches ()
+        let config = SiteConfigDefaults.create ()
+        let page = PageEvaluator.extractMetaWithText "posts/hello.djot" config "# Hello Djot\n\nBody" |> Option.get
+        Assert.Equal("Hello Djot", page.Title)
+        Assert.Equal("/posts/hello/", page.Url)
+        Assert.Equal("posts/hello/index.html", page.OutputPath)
+
+    [<Fact>]
     let ExtractMetaWithText_ExplicitTitleAndPermalink_AreUsed () =
         resetCaches ()
         let config = SiteConfigDefaults.create ()

@@ -31,6 +31,19 @@ module MarkdownAndAuthoringTests =
         Assert.Equal("", Markdown.toHtml "")
 
     [<Fact>]
+    let DjotToHtml_HeadingAndEmphasis_AreRendered () =
+        let html = Djot.toHtml "# Hello\n\nThis is _djot_ and *strong*."
+        Assert.Contains("<section id=\"Hello\">", html)
+        Assert.Contains("<h1>Hello</h1>", html)
+        Assert.Contains("<em>djot</em>", html)
+        Assert.Contains("<strong>strong</strong>", html)
+
+    [<Fact>]
+    let DjotToHtml_EmptyInput_ReturnsEmpty () =
+        Assert.Equal("", Djot.toHtml null)
+        Assert.Equal("", Djot.toHtml "")
+
+    [<Fact>]
     let Dedent_CommonIndent_IsRemoved () =
         let text = "    first\n    second"
         Assert.Equal("first\nsecond", Authoring.dedent text)

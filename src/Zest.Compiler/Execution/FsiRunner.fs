@@ -226,7 +226,7 @@ module FsiRunner =
         if String.IsNullOrEmpty ext then false
         elif filePath.EndsWith(FileTypes.ZestScript, StringComparison.OrdinalIgnoreCase) then true
         elif ext = FileTypes.FSharpScript then false
-        elif ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong then false
+        elif ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || ext = FileTypes.Djot then false
         else
             text.Split('\n')
             |> Array.map (fun l -> l.Trim())

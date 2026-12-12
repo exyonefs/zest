@@ -32,6 +32,7 @@ module FileTypesTests =
 
     [<Theory>]
     [<InlineData("post.markdown", true)>]
+    [<InlineData("post.djot", true)>]
     [<InlineData("site.css", false)>]
     [<InlineData("script.fsx", false)>]
     let IsContent_OnlyAcceptsContentExtensions (path: string) (expected: bool) =

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Zest.Djot.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Zest.Djot\Zest.Djot.fsproj" />
+  </ItemGroup>
+
+  <!-- The reference corpus from djot.lua, copied to the output directory so
+       the suite runs from a published layout as well as from the repo. -->
+  <ItemGroup>
+    <None Include="reference\*.test" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="ReferenceSuite.fs" />
+    <Compile Include="DjotApiTests.fs" />
+    <Compile Include="AdapterTests.fs" />
+  </ItemGroup>
+
+</Project>

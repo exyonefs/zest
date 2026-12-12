@@ -27,6 +27,7 @@ public static class WatchConstants
             FileTypes.FSharpScript,
             FileTypes.Markdown,
             FileTypes.MarkdownLong,
+            FileTypes.Djot,
             FileTypes.Html,
             FileTypes.HtmlLong,
             FileTypes.Zeta,

@@ -45,7 +45,7 @@ module PagePipeline =
     /// native-mode Zeta input, handled by `processHtmlFiles`.
     let private processableExts =
         [ FileTypes.Zeta; FileTypes.Nunjucks
-          FileTypes.Markdown; FileTypes.MarkdownLong ]
+          FileTypes.Markdown; FileTypes.MarkdownLong; FileTypes.Djot ]
 
     /// <summary>
     /// True when a discovered file becomes a routed page.
@@ -248,7 +248,7 @@ module PagePipeline =
         let writable = allFiles |> Array.filter (fun f -> not (paginateFiles.ContainsKey f))
         let isMarkdown (f: string) =
             let e = Path.GetExtension(f).ToLowerInvariant()
-            e = FileTypes.Markdown || e = FileTypes.MarkdownLong
+            e = FileTypes.Markdown || e = FileTypes.MarkdownLong || e = FileTypes.Djot
         let mdFiles = writable |> Array.filter isMarkdown
         let fsxFiles = writable |> Array.filter (isMarkdown >> not)
 

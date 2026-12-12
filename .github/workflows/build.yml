@@ -41,12 +41,19 @@ jobs:
         #   dotnet tool install -g zest
         run: dotnet pack src/Zest.Cli/Zest.Cli.csproj -c Release --no-build -o ./nupkg
 
+      - name: Pack Zest.Djot
+        # The Djot adapter is a standalone library package (PackageId=Zest.Djot),
+        # so it is packed and uploaded alongside the CLI tool.
+        run: dotnet pack src/Zest.Djot/Zest.Djot.fsproj -c Release --no-build -o ./nupkg
+
       - name: Verify package metadata
         run: |
           echo "=== Produced .nupkg ==="
           ls -la ./nupkg/*.nupkg
-          echo "=== nuspec metadata ==="
+          echo "=== zest nuspec metadata ==="
           unzip -p ./nupkg/zest.*.nupkg zest.nuspec
+          echo "=== Zest.Djot nuspec metadata ==="
+          unzip -p ./nupkg/Zest.Djot.*.nupkg Zest.Djot.nuspec
 
       - name: NuGet login (OIDC → temp API key)
         if: startsWith(github.ref, 'refs/tags/v') && env.NUGET_USER != ''
@@ -63,6 +70,14 @@ jobs:
         env:
           NUGET_USER: ${{ secrets.NUGET_USER }}
         run: dotnet nuget push ./nupkg/zest.*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Publish Zest.Djot to NuGet.org
+        # Same tag/secret gate as the CLI package; --skip-duplicate keeps a
+        # release that does not bump the Djot version from failing.
+        if: startsWith(github.ref, 'refs/tags/v') && env.NUGET_USER != ''
+        env:
+          NUGET_USER: ${{ secrets.NUGET_USER }}
+        run: dotnet nuget push ./nupkg/Zest.Djot.*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       - name: Upload nupkg artifact
         uses: actions/upload-artifact@v4
@@ -171,6 +186,13 @@ jobs:
         run: |
           dotnet test tests/Zest.Markup.Tests/Zest.Markup.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=markup.trx" --results-directory ./artifacts/test-results
           dotnet test tests/Zest.Cli.Tests/Zest.Cli.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=cli.trx" --results-directory ./artifacts/test-results
+
+      - name: Unit tests (Zest.Djot)
+        run: >-
+          dotnet test tests/Zest.Djot.Tests/Zest.Djot.Tests.fsproj
+          --configuration Release --no-build
+          --logger "trx;LogFileName=djot.trx"
+          --results-directory ./artifacts/test-results
 
       - name: CLI integration tests
         run: >-

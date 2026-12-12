@@ -36,6 +36,10 @@ module FileTypes =
     [<Literal>]
     let MarkdownLong = ".markdown"
 
+    /// Djot markup — rendered by the bundled Zest.Djot engine.
+    [<Literal>]
+    let Djot = ".djot"
+
     /// Plain HTML (Zeta-preprocessed when template syntax detected).
     [<Literal>]
     let Html = ".html"
@@ -126,7 +130,7 @@ module FileTypes =
     /// already carries `.html`).
     /// Plain `.fsx` is deliberately absent — those scripts are not content.
     let Content =
-        [ ZestScript; Markdown; MarkdownLong; HtmlLong ]
+        [ ZestScript; Markdown; MarkdownLong; Djot; HtmlLong ]
         @ ZetaFamily
 
     /// All asset extensions (copied or lightly processed, not rendered as pages).

@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>Zest.Djot</AssemblyName>
+    <RootNamespace>Zest.Djot</RootNamespace>
+
+    <!-- Independent NuGet package. The library has no dependencies beyond
+         FSharp.Core, so it can be consumed by any .NET project, with or
+         without Zest. Version follows the upstream djot.lua release that
+         this port tracks (0.2.1), so behaviour can be compared directly. -->
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>Zest.Djot</PackageId>
+    <Version>0.2.1</Version>
+    <AssemblyVersion>0.2.1.0</AssemblyVersion>
+    <FileVersion>0.2.1.0</FileVersion>
+    <PackageDescription>Djot markup for .NET — a faithful F# port of the reference djot.lua parser and HTML renderer, with a small adapter contract for static-site pipelines.</PackageDescription>
+    <Description>Djot markup for .NET — a faithful F# port of the reference djot.lua parser and HTML renderer, with a small adapter contract for static-site pipelines.</Description>
+    <PackageTags>djot;markup;parser;renderer;html;fsharp;static-site;zest</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>zest.png</PackageIcon>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/zest-ssg/zest</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/zest-ssg/zest</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+
+  <!-- F# compiles top-down: each file may only reference symbols declared in
+       earlier files. The order below mirrors the reference implementation:
+       scanning primitives → AST model → attribute/inline/block parsers →
+       AST construction → renderers → adapter contract → public façade. -->
+  <ItemGroup>
+    <Compile Include="Primitives/Scan.fs" />
+    <Compile Include="Model/Attributes.fs" />
+    <Compile Include="Model/Node.fs" />
+    <Compile Include="Model/Event.fs" />
+
+    <Compile Include="Primitives/AttributeParser.fs" />
+
+    <Compile Include="Parsing/InlineParser.fs" />
+    <Compile Include="Parsing/BlockParser.fs" />
+    <Compile Include="Parsing/AstBuilder.fs" />
+
+    <Compile Include="Rendering/HtmlRenderer.fs" />
+    <Compile Include="Rendering/AstRenderer.fs" />
+
+    <Compile Include="Djot.fs" />
+    <Compile Include="Adapter/MarkupRenderer.fs" />
+  </ItemGroup>
+
+  <!-- Pack the package readme and the shared repository icon. -->
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\zest.png" Pack="true" PackagePath="\" Link="zest.png" />
+  </ItemGroup>
+
+</Project>

@@ -119,6 +119,8 @@ module PageStore =
                             let bodyText = FrontMatterParser.parseToml text |> snd
                             if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong then
                                 Zest.Compiler.Rendering.Markdown.toHtml bodyText
+                            elif ext = FileTypes.Djot then
+                                Zest.Compiler.Rendering.Djot.toHtml bodyText
                             else bodyText
                     with _ -> p.Content
                 renderedBodyCache.[p.SourcePath] <- body
