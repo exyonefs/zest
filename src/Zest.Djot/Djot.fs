@@ -14,9 +14,10 @@ open Zest.Djot.Rendering
 /// F#-idiomatic names alongside them.
 module Djot =
 
-    /// Version of the upstream implementation this port tracks.
+    /// Version of this port. The parser tracks the reference djot.lua 0.2.1;
+    /// the package version moves independently for port-only fixes.
     [<Literal>]
-    let Version = "0.2.1"
+    let Version = "0.2.2"
 
     /// Parse a document, reporting warnings through `warn`.
     let parseWith (warn: Warning -> unit) (source: string) : Node =

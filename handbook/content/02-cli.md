@@ -88,7 +88,7 @@ zest build --watch               # 构建后常驻监听，变更即重建
 8. `finally { FsiSession.shutdown(); }`——**必须**杀掉常驻的 `dotnet fsi` 子进程，否则终端被占用（`:82-88`）。
 
 `BuildDriver.Execute(config, forceRefresh)`（`Runtime/BuildDriver.cs:26`）：
-- `forceRefresh = true` 时先 `IncrementalCache.clearDiskCache(outDir)` + `EngineHost.clearCaches()`；
+- `forceRefresh = true` 时先 `IncrementalCache.clearDiskCache(outDir)` + `ZetaHost.clearCaches()`；
 - 启动 `BuildAnimator`（80ms 轮询 `BuildProgress` 画进度）；
 - 调 `BuildRunner.execute`；异常时构造错误 `BuildResult` 后再抛。
 
@@ -115,7 +115,7 @@ zest serve --port 4000 --host 0.0.0.0 --open --spa --dir
 1. `OnStarted` → `StartFileWatcher`（`:85-92`）；
 2. **强制全量构建**（`forceRefresh: true`，`:57`）——注释说明：避免沿用上次运行留下的增量缓存，导致"刚启动就缺页"；
 3. `LiveReloadHub` 在 `[site] live_reload_port`（默认 35729）启动 WebSocket；端口占用**不致命**，注入脚本会退回 SSE（`:60-62`）；
-4. 每次重建前：检测 `Zest.Compiler.dll` 是否被替换（`IncrementalCache.hasEngineChanged`）→ 变则清缓存全量重建；输出目录被外部删除则重建；`EngineHost.clearCaches()` 让布局/包含改动立即生效（`:98-117`）；
+4. 每次重建前：检测 `Zest.Compiler.dll` 是否被替换（`IncrementalCache.hasEngineChanged`）→ 变则清缓存全量重建；输出目录被外部删除则重建；`ZetaHost.clearCaches()` 让布局/包含改动立即生效（`:98-117`）；
 5. 重建串行化（`_rebuildLock`），CSS-only 变更只广播样式注入（`:127-130`）。
 
 **开发期的特殊能力**：请求 `.zess` 时**即时编译**返回 CSS，而不是要求先构建（`TryHandleSpecialFile`，`:67-72`）。

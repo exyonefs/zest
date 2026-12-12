@@ -1,0 +1,168 @@
++++
+title = "第 13 章 Djot 标记语言"
++++
+
+# 第 13 章 Djot 标记语言
+
+*受众*：想用 Djot 写内容页、或需要判断「这段该用 Markdown 还是 Djot」的作者。
+*代码*：`src/Zest.Djot/**`（解析器与两个渲染器）、`Zest.Compiler/Rendering/Djot.fs`（构建管线接缝）、`Zest.Markup/Values.fs`（`djot` 助手）。
+*一句话*：Djot 是 Zest 的一等标记语言，`.djot` 与 `.md` 共享 front matter、布局和路由；区别只在正文语法和渲染器。
+
+---
+
+## 13.1 为什么用 Djot
+
+Djot 源自于 Markdown，但把几处含糊的规则收紧：强调符与加粗符分开（`_em_` 与 `*strong*`），属性是一等语法，脚注、div、span 不依赖 HTML，原始 HTML 必须显式标注。Zest 把参考实现 [djot.lua](https://github.com/jgm/djot.lua) 移植为 F# 包 `Zest.Djot`，行为以它的测试语料为准。
+
+Zest 的 Djot 渲染层移植于 Djot 官方的 [Djot.lua](https://github.com/jgm/djot.lua)。
+
+在 Zest 里，`.djot` 文件：
+
+- 使用同样的 `+++` TOML front matter；
+- 走同样的 URL 规则（文件名即路由）；
+- 可以由 `.zest.fsx` 页面里的 `djot` 助手内联渲染；
+- 不与 Markdown 争夺默认地位——两者并存，按文件扩展名选择。
+
+## 13.2 块级语法
+
+标题、段落和引用与常见标记语言一致：
+
+## 二级标题
+
+### 三级标题
+
+> 引用块可以包含其他块级内容，例如下面的列表。
+
+无序、有序与任务列表：
+
+- 一个无序项
+- 另一个无序项
+
+1. 第一步
+2. 第二步
+
+- [x] 已完成
+- [ ] 未完成
+
+定义列表用 `:` 作为标记，第一段是术语，其余是解释：
+
+: Djot
+
+  一种带属性、脚注和 fenced div 的轻量标记语言。
+
+: Zess
+
+  Zest 使用的 CSS 超集。
+
+表格使用管道符，表格后的 `^` 行是 caption：
+
+| 语法 | 写法 |
+| --- | --- |
+| 强调 | `_text_` |
+| 加粗 | `*text*` |
+| 脚注 | `[^label]` |
+
+^ Zest 中最常用的三种 Djot 行内构造。
+
+Fenced div 把一组块归入同一个 class：
+
+::: note
+这个 `note` 来自围栏本身。div 内可以放段落、列表或代码。
+
+- 可组合
+- 可嵌套
+:::
+
+分隔线、代码块和普通段落：
+
+* * *
+
+```fsharp
+let page = contentPage "posts/hello.djot"
+printfn "%s" page.Title
+```
+
+## 13.3 行内语法
+
+强调用 `_underscores_`，加粗用 `*asterisks*`，行内代码用反引号。插入、删除和标记分别写成 {+插入+}、{-删除-}、{=标记=}；上标和下标写成 `x^2^` 与 `H~2~O`。
+
+链接支持行内、引用式和自动链接：[Djot 手册](https://djot.net)、[手册][manual]、<https://djot.net>。
+
+[manual]: https://djot.net
+
+方括号 span 可以直接携带属性：[带属性的 span]{#notice .tag key="value"}。
+
+脚注把旁支内容移出正文。[^why]
+
+[^why]: 脚注按引用顺序编号，渲染在文末，并带有回到引用位置的反向链接。
+
+智能标点会在渲染时转换："双引号"、'单引号'、短破折号 --、长破折号 ---，以及省略号...
+
+## 13.4 属性、div、数学与原始 HTML
+
+块属性单独占一行，作用于紧随其后的块：
+
+{#syntax-example .lead}
+这个段落带有 id 和 class，没有额外包裹元素。
+
+行内属性附着在前一个词或 span 上；fenced div 的属性写在围栏之后：
+
+::: callout
+围栏后的 `callout` 成为 `div` 的 class。
+:::
+
+数学写成带 `$` 或 `$$` 前缀的 verbatim span：
+
+```text
+$`E = mc^2`
+$$`\int_0^1 x^2 \, dx`
+```
+
+原始 HTML 必须显式声明，Djot 不会默认放行：行内原始 HTML 写成 `` `<span class="mark">raw</span>`{=html} ``，块级原始 HTML 用 `=html` 作为代码围栏的语言。
+
+## 13.5 与 Markdown 的差异
+
+| 主题 | Markdown | Djot |
+| --- | --- | --- |
+| 强调 | `*em*` | `_em_` |
+| 加粗 | `**strong**` | `*strong*` |
+| 属性 | 依赖扩展或 HTML | `{.class #id key="value"}` |
+| 脚注 | 扩展语法 | `[^label]` + `[^label]: …` |
+| 原始 HTML | 默认放行 | 需要 `{=html}` / `=html` |
+| 表格 caption | 依赖扩展 | 表格后的 `^ …` |
+
+Zest 对两种格式使用不同的解析器，因此不要假设 Markdown 的扩展语法在 Djot 中也可用；反过来也一样。
+
+## 13.6 在 Zest 中使用 Djot
+
+内容页只需把扩展名改为 `.djot`：
+
+```text
+content/posts/2026-12-12-hello.djot  →  /posts/2026-12-12-hello/
+```
+
+front matter、布局、taxonomy、分页、feed 和 sitemap 都由构建管线统一处理，与 `.md` 没有差别。
+
+在 `.zest.fsx` 里可以内联渲染 Djot：
+
+```fsharp
+open Zest.Markup
+
+render [
+    djot """
+## 由 F# 页面渲染的 Djot
+
+Djot 支持 _强调_、*加粗* 和脚注。[^1]
+
+[^1]: 由 Zest.Djot 渲染。
+"""
+]
+```
+
+`djot` 与 `md` 一样先去掉三引号字符串的公共缩进；返回的是 HTML 字符串，可以直接放进 `render` 列表。
+
+## 13.7 延伸阅读
+
+- [Djot 官方网站](https://djot.net) —— 语法规范与设计说明。
+- 第 9 章《面向作者的 DSL》—— `djot` / `zess` / `md` 内容助手。
+- 第 10 章《写作指南》—— 内容页、布局与 Starter 的真实文件。

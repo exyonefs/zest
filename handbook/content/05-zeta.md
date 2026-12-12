@@ -5,7 +5,7 @@ title = "第 5 章 Zeta 模板引擎"
 # 第 5 章 Zeta 模板引擎
 
 **受众**：主题作者、需要改模板语法的维护者。
-**代码**：`src/Zest.Compiler/Zeta/**`（8 个模块）。
+**代码**：`src/Zest.Zeta/**`（9 个文件，独立 NuGet 包）；Zest 的布局/包含目录适配在 `src/Zest.Compiler/Templating/ZetaHost.fs`。
 **结论先行**：Zest 只有**一个**模板语言，没有 Nunjucks/Liquid 备选。`Nunjucks` 只是扩展名 `.njk` 的别名常量。
 
 ---
@@ -15,7 +15,7 @@ title = "第 5 章 Zeta 模板引擎"
 ### 引擎实例
 
 ```fsharp
-type Engine()                                             // Zeta/Engine.fs:23
+type Engine()                                             // Zest.Zeta/Engine.fs:23
 member _.Render(templateText: string) (variables: IDictionary<string, obj>)
     : Result<string, ZetaError>                           // :50
 member this.RenderFile(filePath: string) (variables: ...) : Result<string, ZetaError>   // :86
@@ -28,7 +28,7 @@ member _.ClearCache()                                     // :106
 ### 构建期使用的宿主
 
 ```fsharp
-module EngineHost                                         // Zeta/EngineHost.fs:21
+module ZetaHost                                         // src/Zest.Compiler/Templating/ZetaHost.fs
 let instance : Engine                                     // :94  进程级单例
 let addSearchDir (dir: string) : unit                     // :37
 let clearSearchDirs () : unit                             // :45
@@ -145,7 +145,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 {% include "partials/card.html" %}
 ```
 
-解析顺序（`EngineHost.candidatePaths`，`:55-76`）：
+解析顺序（`ZetaHost.candidatePaths`，`:55-76`）：
 
 1. 按原样写死的路径；
 2. 无已知扩展名时，依次追加 `.html` → `.zeta` → `.njk`；
@@ -225,7 +225,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 
 ## 5.5 过滤器
 
-### 内置（`Zeta/Evaluator.fs`）
+### 内置（`Zest.Zeta/Evaluation/Evaluator.fs`）
 
 | 类别 | 名字 | 行 |
 | --- | --- | --- |
@@ -270,7 +270,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 
 ### 注册自定义过滤器
 
-过滤器类型是 `ZetaFilter = obj -> string list -> obj`（`Zeta/Tokens.fs`）。
+过滤器类型是 `ZetaFilter = obj -> string list -> obj`（`Zest.Zeta/Syntax/Tokens.fs`）。
 
 **① 脚本侧（推荐给站点作者）**：`_prebuild.fsx` 里的 `addFilter` 接收的是**管线规格字符串**，因为在 FSI 子进程里定义的 F# 函数无法跨进程传给宿主：
 
@@ -285,7 +285,7 @@ addFilter "shout" "upper"
 **② 宿主侧（推荐给编译器开发者）**：直接注册 F# 函数，可拿到 `args: string list`：
 
 ```fsharp
-EngineHost.instance.RegisterFilter "shout" (fun v args ->
+ZetaHost.instance.RegisterFilter "shout" (fun v args ->
     box ((string v).ToUpper() + if List.isEmpty args then "!" else args.Head))
 ```
 
@@ -297,9 +297,9 @@ EngineHost.instance.RegisterFilter "shout" (fun v args ->
 | --- | --- | --- |
 | `Engine.templateCache` | 文件绝对路径 | 对比 `File.GetLastWriteTimeUtc`（`Engine.fs:88-94`） |
 | `Tokenizer.tokenCache` | 模板文本 | `Engine.ClearCache()`（`:106-108`） |
-| `EngineHost.searchDirs` | — | `clearSearchDirs()` |
+| `ZetaHost.searchDirs` | — | `clearSearchDirs()` |
 
-构建期在以下时机会清缓存：`build` 开始（`BuildRunner` 阶段 2）、`serve` 每次重建前（`DevServer` 的 `EngineHost.clearCaches()`）、`--no-incremental`（`BuildDriver.forceRefresh`）。
+构建期在以下时机会清缓存：`build` 开始（`BuildRunner` 阶段 2）、`serve` 每次重建前（`DevServer` 的 `ZetaHost.clearCaches()`）、`--no-incremental`（`BuildDriver.forceRefresh`）。
 
 ---
 
@@ -314,7 +314,7 @@ type ZetaError =
 
 - `Render` 永不抛异常：所有异常都被包成 `RuntimeError`（`Engine.fs:78`）。
 - 布局渲染失败时 `LayoutChain.renderNonFsx` **不中断构建**：输出 `<!-- Template error: ... -->` 并写 stderr（`LayoutChain.fs:285-287`）。因此页面上出现这段注释就表示模板报错。
-- `NotFound` 只会在 `RenderFile` 直接读文件时出现；通过 `EngineHost` 的 `include` 走 `Error "Template not found: ..."` 字符串。
+- `NotFound` 只会在 `RenderFile` 直接读文件时出现；通过 `ZetaHost` 的 `include` 走 `Error "Template not found: ..."` 字符串。
 
 ---
 

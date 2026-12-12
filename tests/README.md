@@ -29,7 +29,7 @@ Mapping examples:
 | `Model/SitePathsTests.fs` | `src/Zest.Compiler/Model/SitePaths.fs` |
 | `Rendering/EscapeTests.fs` | `src/Zest.Compiler/Rendering/Escape.fs` |
 | `Build/LocaleLoaderTests.fs` | `src/Zest.Compiler/Build/LocaleLoader.fs` |
-| `StylesheetTests.fs` | `src/Zest.Markup/Css/Stylesheet.fs` |
+| `ContentHelpersTests.fs` | `src/Zest.Markup/Primitives/Values.fs` (`djot` / `zess`) |
 | `ConfigLoaderTests.fs` | `src/Zest.Cli/Config/ConfigLoader.cs` |
 
 Test names follow `[Subject]_[Condition]_[Expectation]`. xUnit parallelisation is

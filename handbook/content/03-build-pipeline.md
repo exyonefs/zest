@@ -52,13 +52,13 @@ BuildRunner.fs:69   let root = Directory.GetCurrentDirectory()
 
 ```fsharp
 BuildRunner.fs:80-85
-EngineHost.clearSearchDirs ()
-EngineHost.addSearchDir layoutsDir
-EngineHost.addSearchDir includesDir
-EngineHost.setMarkdownRenderer Markdown.toHtml
+ZetaHost.clearSearchDirs ()
+ZetaHost.addSearchDir layoutsDir
+ZetaHost.addSearchDir includesDir
+ZetaHost.setMarkdownRenderer Markdown.toHtml
 ```
 
-`EngineHost` 是**进程级单例**，所以任何"跳过某阶段"的优化都必须保证它被重置，否则上一次构建的搜索目录会残留。
+`ZetaHost` 是**进程级单例**，所以任何"跳过某阶段"的优化都必须保证它被重置，否则上一次构建的搜索目录会残留。
 
 ### 阶段 5：输出目录与安全清空
 

@@ -1,15 +1,12 @@
 # ─── Zest CLI Branding ────────────────────────────────
-# CLI name, version, and the tagline shown in `zest --help`.
+# CLI name, brand header and ecosystem line shown in `zest --help`.
 # Embedded as the manifest resource `zest.meta.toml` and read by
 # Zest.App.CommandLine.HelpRenderer. During local development the
 # renderer falls back to this file on disk.
 #
-# This file is the single source of truth for the CLI version:
-# Directory.Build.props reads <Version>/<AssemblyVersion>/<FileVersion>
-# from here, and the help banner prints whichever version it declares.
-# The standalone component packages are versioned in packages.toml.
+# Branding only. Every version (CLI and component packages) lives in
+# packages.toml; the CLI embeds both files and merges them at runtime.
 
 [meta]
-version    = "1.0.1"
-header     = "Zest v{0} — Extremely Static-site Toolkit"
+header     = "Zest v{0} — Explicit Static-site Toolkit"
 ecosystem  = "Ecosystem: .zest.fsx + .zeta + .zess + .djot"

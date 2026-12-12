@@ -31,7 +31,7 @@ Zest 是一个静态站点生成器：输入 `content/`（Markdown、Djot、`.ze
 
 目标框架、包元数据统一由 `Directory.Build.props` 决定：
 - `TargetFramework=net10.0`；
-- CLI 版本来自 `.config/meta.toml`（同时用于帮助横幅）；组件包版本来自 `.config/packages.toml`，由 MSBuild 正则读出并映射为 `ZestDjotVersion` / `ZestZessVersion` / `ZestZetaVersion`；
+- 所有版本来自 `.config/packages.toml`：根键 `version` 是 CLI/工具版本，`djot` / `zess` / `zeta` 是三个组件包版本；MSBuild 读出后映射为 `ZestVersion` / `ZestDjotVersion` / `ZestZessVersion` / `ZestZetaVersion`，帮助横幅也从同一份内嵌资源读取；
 - `IsPackable=false` 是默认值：Compiler/Markup 随 CLI 的 `zest` 工具包分发；`Zest.Djot`、`Zest.Zess`、`Zest.Zeta` 显式设为 `true` 并各自发布到 NuGet。
 
 ## 1.3 编译顺序即依赖顺序
@@ -78,7 +78,7 @@ F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 └───────────────┬──────────────────────────────────────────────┘
                 │ SiteConfig（强类型记录）
 ┌───────────────▼──────────────────────────────────────────────┐
-│ Zest.Markup     元素 DSL(string) / Stylesheet / Collections / │
+│ Zest.Markup     元素 DSL(string) / Values / Collections /     │
 │                 Seo / Feeds / Values                          │
 └───────────────┬──────────────────────────────────────────────┘
                 │
@@ -110,7 +110,7 @@ F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 | 1 | 配置规范化 + 校验 | `BuildRunner.fs:60-64` | 校验失败抛 `InvalidConfig`，在碰文件系统之前中止 |
 | 2 | 重置 FSI 会话 / Zeta 缓存 | `:66-67` | `FsiRunner.resetSession`、`PageEvaluator.resetZetaCache` |
 | 3 | 解析目录 | `:69-74` | `root`、`contentDir`、`outputDir`、`layoutsDir`、`dataDir`、`includesDir` |
-| 4 | 注册模板搜索目录 + Markdown 渲染器 | `:80-85` | `EngineHost` 全局状态 |
+| 4 | 注册模板搜索目录 + Markdown 渲染器 | `:80-85` | `ZetaHost` 全局状态 |
 | 5 | 创建输出目录；非增量时清空 | `:89-99` | 仅在 `isSafeToClean` 为真时删除 |
 | 6 | 载入布局/全局数据/包含片段 | `:101-108` | `LayoutChain.loadLayouts`、`GlobalData.loadGlobalData`、`PageStore.setIncludes` |
 | 7 | 注入 `site.*` / `menu.*` / `params*` / `pjaxScript` | `:110-180` | 写入 globalData |
@@ -149,14 +149,14 @@ F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 | `PageStore` | `setAllPages` / `getPagesForZeta` | `Execution/PageStore.fs:17/170` |
 | `ZetaFilters` | `registerAllFilters` | `Execution/ZetaFilters.fs:91` |
 | `PrebuildScript` / `FinalizeScript` | `run` | `:142` / `:292` |
-| `Zeta.Engine` | `Render` | `Zeta/Engine.fs:50` |
+| `Zeta.Engine` | `Render` | `Zest.Zeta/Engine.fs:50` |
 
 ### ⚠️ 已编译、但主链路未接入
 
 | 模块 | 说明 |
 | --- | --- |
 | `Rendering/Formatting.fs` / `Modifiers.fs` / `Components.fs` | 供 `PageBuilder` 或外部脚本使用，`BuildRunner` 不直接触达 |
-| `Markup/Stylesheet`、`Markup/Seo`、`Markup/Feeds`、`Markup/Collections` | 面向 `.zest.fsx` / `_finalize.fsx` 的库；只有被脚本显式调用才生效 |
+| `Markup/Values`、`Markup/Seo`、`Markup/Feeds`、`Markup/Collections` | 面向 `.zest.fsx` / `_finalize.fsx` 的库；只有被脚本显式调用才生效 |
 
 ### 🔒 仅内部使用
 
@@ -173,7 +173,7 @@ F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 4. **所有写入都是原子的、有边界的。**
    `AtomicFile.write` 先写临时文件再替换；`SitePaths.assertWithinOutput`（`Model/SitePaths.fs:172`）拒绝任何逃出 `outputDir` 的路径；`isSafeToClean`（`:183`）拒绝清空非 `root` 严格子目录的目标。
 5. **Zeta 的全局状态是进程级静态。**
-   `EngineHost` 持有搜索目录、共享 `Engine` 实例与缓存（`Zeta/EngineHost.fs:30-94`）。构建开始时会 `clearSearchDirs` 并重新注册（`BuildRunner.fs:80-82`）；同一进程内多次构建必须依赖这些重置，不能假设状态天然干净。
+   `ZetaHost` 持有搜索目录、共享 `Engine` 实例与缓存（`Zeta/ZetaHost.fs:30-94`）。构建开始时会 `clearSearchDirs` 并重新注册（`BuildRunner.fs:80-82`）；同一进程内多次构建必须依赖这些重置，不能假设状态天然干净。
 
 ## 1.8 代码位置速查
 
@@ -183,8 +183,8 @@ F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 | 构建阶段顺序 | `Zest.Compiler/Build/BuildRunner.fs:38-303` |
 | 内容发现/并发/写出 | `Zest.Compiler/Build/PagePipeline.fs:166-402` |
 | 布局套用规则 | `Zest.Compiler/Build/LayoutChain.fs:204-380` |
-| 模板语法 | `Zest.Compiler/Zeta/Renderer.fs`、`Zeta/Tokenizer.fs` |
-| 样式语法 | `Zest.Compiler/Zess/Parser.fs`、`Zess/Evaluator.fs` |
+| 模板语法 | `Zest.Compiler/Zest.Zeta/Rendering/Renderer.fs`、`Zeta/Tokenizer.fs` |
+| 样式语法 | `Zest.Parsing/Parser.fs`、`Zess/Evaluator.fs` |
 | 页面脚本可用的 API | `Zest.Compiler/Execution/FsiRunner.fs:83`（前导代码）、`Zest.Markup/**` |
 | hook 脚本可用的 API | `Execution/PrebuildScript.fs:66`、`Execution/FinalizeScript.fs:126` |
 | 配置键 | `Zest.Cli/Config/ConfigLoader.cs:42`、`Model/SiteConfig.fs:76-124` |
@@ -192,6 +192,6 @@ F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 ## 1.9 注意事项
 
 - **不要按目录猜依赖**：`Build/` 与 `Zeta/` 都被拆成两段编译，跨段引用要改 fsproj 顺序，否则编译器报「symbol not defined」。
-- **`Zest.Markup` 的 AutoOpen 会造成名称遮蔽**：`Dsl`、`DslSugar`、`Stylesheet`、`Collections`、`Components` 都是 `[<AutoOpen>]`（见第 9 章表），同名函数（如 `text`）以最后 `open` 的为准。
+- **`Zest.Markup` 的 AutoOpen 会造成名称遮蔽**：`Dsl`、`DslSugar`、`Collections`、`Components` 都是 `[<AutoOpen>]`（见第 9 章表），同名函数（如 `text`）以最后 `open` 的为准。
 - **`Rendering` 与 `Markup` 存在两套同名概念**（`text`、`elem`、`style`），混用会得到 `HtmlNode` vs `string` 的类型错误。
 - **构建期依赖当前工作目录**：`BuildRunner.fs:69` 用 `Directory.GetCurrentDirectory()` 作为 root，CLI 层负责先 `cd` 或解析路径（见第 2 章 `RootFinder`）。

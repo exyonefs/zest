@@ -5,7 +5,7 @@ title = "第 6 章 Zess 样式编译器"
 # 第 6 章 Zess 样式编译器
 
 **受众**：主题作者、需要扩展样式语法的维护者。
-**代码**：`src/Zest.Compiler/Zess/**`（15 个模块）。
+**代码**：`src/Zest.Zess/**`（16 个文件，独立 NuGet 包）。
 **定位**：Zess 是 CSS 的**超集**，不是「另一个 CSS」。任意合法 CSS 都能通过（除了少数关键字会被规范化）。
 
 ---
@@ -13,7 +13,7 @@ title = "第 6 章 Zess 样式编译器"
 ## 6.1 公开 API
 
 ```fsharp
-module Zess                                                // Zess/Engine.fs
+module Zess                                                // Zess.fs
 
 /// 文本 → CSS（无路径上下文，用于内存场景 / zest zess 单文件）
 let processText (content: string) : string                 // :221
@@ -63,7 +63,7 @@ let clearCaches () : unit                                  // :305
 
 ## 6.3 三种语法模式
 
-`Parser.selectMode`（`Zess/Parser.fs`）按**整份源码的特征**选择，不做逐行混合：
+`Parser.selectMode`（`Parsing/Parser.fs`）按**整份源码的特征**选择，不做逐行混合：
 
 | 模式 | 判定 | 特征 |
 | --- | --- | --- |
@@ -168,7 +168,7 @@ let gap = 16px            // F# 风格（方括号/缩进模式下更自然）
 @export $brand as --color-brand;
 ```
 
-`@export` 是 Zess 与运行时主题（`Stylesheet.cssVar`、`InlineStyle`）之间的桥：样式表里算好的值可以直接被内联样式或 JS 使用。
+`@export` 把 Zess 里算好的值写成 CSS 自定义属性，运行时可以像普通变量一样在 CSS、内联样式或 JS 中读取。
 
 ### 响应式快捷标签
 
@@ -224,7 +224,7 @@ let gap = 16px            // F# 风格（方括号/缩进模式下更自然）
 
 ## 6.6 输出与优化
 
-`CssWriter`（`Zess/CssWriter.fs`）负责最终文本：
+`CssWriter`（`Rendering/CssWriter.fs`）负责最终文本：
 
 | 能力 | 说明 | 位置 |
 | --- | --- | --- |

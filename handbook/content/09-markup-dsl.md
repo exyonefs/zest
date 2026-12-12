@@ -5,7 +5,7 @@ title = "第 9 章 面向作者的 DSL：Zest.Markup"
 # 第 9 章 面向作者的 DSL：`Zest.Markup`
 
 **受众**：写 `.zest.fsx` 页面与 F# 布局的主题作者、维护 Starter 模板的人。
-**代码**：`src/Zest.Markup/**`（17 个编译单元，`Zest.Markup.fsproj:9-35`）。
+**代码**：`src/Zest.Markup/**`（13 个编译单元，`Zest.Markup.fsproj`）。
 **核心事实**：这是**字符串 DSL** —— 每个 builder 返回 `string`，`render` 直接打印到 stdout；stdout 就是页面正文。它**不复用**第 8 章的 `HtmlNode` 树（只有 `Values.md` 内部借用了 `HtmlWriter.renderNode`）。
 
 ---
@@ -23,18 +23,14 @@ title = "第 9 章 面向作者的 DSL：Zest.Markup"
 | `Primitives/Text.fs` | Primitives | `slugify` / `truncate` / `readingTime` / `wordCount` / `excerpt` | 否 `:10` |
 | `Primitives/Dates.fs` | Primitives | 日期格式化、`now`、URL 编解码 | 否 `:13` |
 | `Primitives/Sequences.fs` | Primitives | `range`/`repeat`/`urlJoin`/`sortBy`/`flatMap` 等 | 否 `:12` |
-| `Primitives/Values.fs` | Primitives | `md`/`js`/`jsonBlock`/`parseToml`/`parseYaml`/文件读写 | 否 `:12` |
-| `Css/Stylesheet.fs` | Css | `CssDecl`/`CssRule`、`stylesheet { }` CE、属性函数、`Selectors` | 是 `:47` |
-| `Css/Validator.fs` | Css | CSS 校验（`validateCss`） | 否 `:35` |
-| `Css/Scoper.fs` | Css | 作用域化 CSS（`scopedStyleBlock`） | 否 `:15` |
-| `Css/InlineStyle.fs` | Css | 内联/关键 CSS（`styleZess`/`criticalCss`） | 是 `:28` |
+| `Primitives/Values.fs` | Primitives | `md`/`djot`/`zess`/`js`/`jsonBlock`/`parseToml`/`parseYaml`/文件读写 | 否 |
 | `Component/Components.fs` | Component | 表单组件、`container`/`card`/`alert`/`btn*` | 是 `:7` |
 | `Component/Compound.fs` | Component | `mediaObject`/`cardComponent`/`heroSection`/`cardGrid` | 是 `:7` |
 | `Query/Collections.fs` | Query | 站点页面查询、分页、分组 | 是 `:9` |
 | `Metadata/Seo.fs` | Metadata | meta / OG / Twitter / canonical | 否 `:10` |
 | `Metadata/Feeds.fs` | Metadata | RSS / Atom / Sitemap XML | 否 `:10` |
 
-**依赖方向**：`Zest.Markup` → `Zest.Compiler`（`:45` 的 `ProjectReference`），反向不成立。注释 `:41-44` 说明原因：`md` 需要 `Zest.Compiler.Html.Markdown.toHtml`，而 FSI 隔离只复制 `Zest.Markup.dll`，`Zest.Compiler.dll` 从 app base 目录解析，避免加载第二份 `FSharp.Core`。
+**依赖方向**：`Zest.Markup` → `Zest.Compiler`，反向不成立。`md`/`djot`/`zess` 都委托给 `Zest.Compiler.Rendering.Authoring`，而 FSI 隔离只复制 `Zest.Markup.dll`，`Zest.Compiler.dll` 从 app base 目录解析，避免加载第二份 `FSharp.Core`。
 
 ---
 
@@ -43,7 +39,7 @@ title = "第 9 章 面向作者的 DSL：Zest.Markup"
 引擎注入的前导代码（`FsiRunner.buildPreamble`，`Execution/FsiRunner.fs:83-116`）已经做了这些 `open`：
 
 ```fsharp
-open Zest.Markup                      // 触发所有 [<AutoOpen>]：Dsl DslSugar Stylesheet InlineStyle Components Compound Collections
+open Zest.Markup                      // 触发所有 [<AutoOpen>]：Dsl DslSugar Components Compound Collections
 open Zest.Markup.Dsl
 open Zest.Markup.Components
 open Zest.Markup.DslSugar
@@ -57,7 +53,7 @@ open Zest.Markup.Feeds                // 非 AutoOpen
 
 因此 `.zest.fsx` 里可以直接用 `div`/`p`/`text`/`md`/`seoHead`/`rssXml`/`styles…`/`page { }`，**不需要自己 `open`**。F# 布局（`buildLayoutPreamble:255-282`）注入的是同一份列表。
 
-需要注意的口径差异：仓库根 `README.md` 说「`open Zest.Markup` 就够」，这对 `Dsl`/`DslSugar`/`Stylesheet`/`InlineStyle`/`Components`/`Compound`/`Collections` 成立，但 `Values`/`Seo`/`Feeds` 不是 `[<AutoOpen>]`，必须显式 `open` —— 引擎的 preamble 就是在替你做这件事。
+需要注意的口径差异：仓库根 `README.md` 说「`open Zest.Markup` 就够」，这对 `Dsl`/`DslSugar`/`Components`/`Compound`/`Collections` 成立，但 `Values`/`Seo`/`Feeds` 不是 `[<AutoOpen>]`，必须显式 `open` —— 引擎的 preamble 就是在替你做这件事。
 
 `Context` 不是 `[<AutoOpen>]`，但 preamble 显式调了：
 
@@ -203,9 +199,11 @@ where (prop: string) (value: string) (items: _ array)                           
 `Primitives/Values.fs`（需显式 `open Zest.Markup.Values`）：
 
 ```fsharp
-Values.md (markdownText: string) : string          // :185  HtmlWriter 渲染的内联 HTML（先 dedent）
-Values.markdown / mdDedent                          // :189 / :192
-Values.js (code: string) : string                   // :197  <script> 包裹 + jsSafe
+Values.md (markdownText: string) : string          // Markdown → HTML（先 dedent）
+Values.djot (djotText: string) : string            // Djot → HTML（先 dedent）
+Values.zess (zessSource: string) : string          // Zess → <style>…</style>（先 dedent）
+Values.markdown / mdDedent                          // md 的别名
+Values.js (code: string) : string                   // <script> 包裹 + jsSafe
 Values.javascript / jsModule                        // :201 / :204
 Values.jsonBlock (name: string) (data: obj) : string// :217  <script type="application/json" id=...>
 Values.dedent (text: string) : string               // :180
@@ -252,78 +250,34 @@ Starter 的 `content/feed.zest.fsx`、`atom.zest.fsx`、`sitemap.zest.fsx` 是�
 
 ---
 
-## 9.10 样式层：`Stylesheet` / `Validator` / `Scoper` / `InlineStyle`
+## 9.10 样式与标记内容：`zess` / `djot`
 
-与第 6 章的 **Zess 文件编译器**完全不同：这里是**在 F# 里构造 CSS**，输出字符串。
+`Zest.Markup` 不再提供 F# 的 CSS 构造 DSL（`Stylesheet` / `Validator` / `Scoper` / `InlineStyle` 及其 `stylesheet { }` CE 已移除）。**Zess 是唯一的 CSS 预处理器**：样式写在 `.zess` 文件里，或在内联内容中使用 `zess` 助手编译。
 
-```fsharp
-type CssDecl = { Property: string; Value: string }          // Stylesheet.fs:25
-type CssRule = { Selector: string; Declarations: CssDecl list }  // :32
-```
+与 `md` / `js` 并列的内容助手：
 
-### 9.10.1 `stylesheet { }` CE
-
-```fsharp
-type StylesheetBuilder() =            // :138
-    member _.Yield(rule) / Combine / Zero / Delay / For / Run → compileStylesheet
-let stylesheet = StylesheetBuilder()  // :156
-```
-
-用法（`:150-155` 的文档注释即规范）：
+| Helper | 返回 | 行为 |
+| --- | --- | --- |
+| `Values.md` | `string` | Markdown → HTML，先 dedent |
+| `Values.djot` | `string` | Djot → HTML，先 dedent |
+| `Values.zess` | `string` | Zess → `<style>…</style>`，先 dedent 再编译 |
+| `Values.js` | `string` | JavaScript → `<script>…</script>`，先 dedent 再转义 |
 
 ```fsharp
-open Zest.Markup.Stylesheet
-open Zest.Markup.Stylesheet.Selectors
+render [
+    zess """
+let primary = #3b82f6
+.btn { color: $primary; }
+"""
+    djot """
+## Latest post
 
-let css = stylesheet {
-    body [ bg "#000"; color "#0f0"; fontFamily "monospace" ]
-    hover "a" [ color "#0ff" ]
-    cls "container" [ maxWidth "1200px"; margin "0 auto" ]
-}
+This is _Djot_, not Markdown.
+"""
+]
 ```
 
-编译入口：`compileStylesheet`（`:53`）、`compileStylesheetMinified`（`:64`）、`compileStylesheetWithDiagnostics`（`:86`，返回 `CssCompileResult` 并把空规则记为 warning）。
-
-### 9.10.2 属性函数与选择器
-
-- **属性函数**：`bg` `bgColor` … `color` `fontSize` `width` `margin*` `padding*` `border*` … 从 `:161` 起按 CSS 分类铺开，全部是 `v -> CssDecl`。
-- **`Selectors` 子模块**（`:384`）：
-  - 元素选择器是**函数** `CssDecl list -> CssRule`（`body`/`h1`/`a`… `:397-507`）—— 因为 F# 没有 `Invoke` 应用语法，旧的 `Sel` 类被删除（`:38-41` 注释）。
-  - `cls name`（`:512`）、`id name`（`:515`）、`attrSel`（`:518`）、`selectors ["h1";"h2"]`（`:522`）、`rawSel`（`:394`）。
-  - 伪类组合子：`hover "a" [...]`、`active`、`focus`、`focusVisible`、`firstChild`、`before`、`after`（`:536-546`）、`nthChild n`（`:548`）。
-  - 断点常量：`sm`/`md`/`lg`/`xl`（`:555-558`）。
-- `validateValue prop value`（`:104`）：对长度类属性做「像不像合法长度」的启发式检查，返回 `Some msg` 而不是抛错。
-
-### 9.10.3 `Validator`
-
-```fsharp
-Validator.setLevel / getLevel            // :40 / :44  全局级别（默认 Warn）
-Validator.validateDetailed (css: string) : CssValidationIssue list   // :272
-Validator.validateCss (css: string) : string                          // :302
-Validator.checkBrackets (css: string) : bool                          // :143
-```
-
-覆盖：已知属性名（`knownProperties`，`:47`）、危险规则（`:121`）、颜色格式（`:129-136`）、声明格式（`:231`）、空规则（`:258`）。
-
-### 9.10.4 `Scoper` / `InlineStyle`
-
-```fsharp
-Scoper.generateScope () / applyScope scopeAttr css / applyScopeWithAttr scopeId css / scopedStyleBlock css   // :18 / :82 / :111 / :118
-InlineStyle.styleZess compiledCss        // :48   <style> + 已编译 CSS（空白输入返回 ""）
-InlineStyle.styleFromZess rules          // :59
-InlineStyle.styleFromZessMinified rules  // :70
-InlineStyle.styleCss css                 // :88
-InlineStyle.styleScoped css              // :105
-InlineStyle.styleScopedOnly css          // :113
-InlineStyle.inline inlineZess            // :124
-InlineStyle.styleExternal zessPath       // :136
-InlineStyle.styleInlineExternal zessPath // :151
-InlineStyle.criticalCss css selectors    // :175
-```
-
-`styleZess` 与 `Dsl.style` 的区别只在空输入：前者返回 `""`（不产出空 `<style>`），后者无此保护（`Dsl.fs:203-205` 注释）。两者的 CSS 都经 `escapeRawTagClose "style"` 处理，含 `</style` 字面量不会截断文档。
-
----
+`Values.zess` 走 `Zest.Zess`，`Values.djot` 走 `Zest.Djot`；两者与 `md` 一样先去掉三引号字符串的公共缩进。`Dsl.style` 仍然保留，用于**已经是 CSS** 的字符串，不做任何编译。
 
 ## 9.11 `Context`：脚本侧的数据入口
 
@@ -382,6 +336,6 @@ ContentGuard.debug fmt args / trace label value     // :46 / :51  写 stderr
 5. **`Context` 数据是构建期快照**：`Collections` 的所有查询都读 `context.json`（第 7 章），`_prebuild.fsx` 之后新增/修改的页面不会出现在 `sitePages ()` 里。
 6. **`t` 找不到时返回 key**（`DslSugar.fs:352`）：不会报错，所以错别字只会静默显示为键名。
 7. **`parseToml`/`parseYaml` 是扁平的 `Map<string,string>`**：嵌套结构会失真；复杂配置请走 `siteData` 或 hook 脚本。
-8. **`stylesheet { }` 与 Zess 不是一回事**：前者是 F# 构造 CSS（本节 9.10），后者是 `.zess` 文件编译器（第 6 章）。`Stylesheet.compileStylesheet` 不处理变量、嵌套、`@extend` —— 那些能力只在 Zess 里。
-9. **`InlineStyle.styleZess` 才做空输入保护**：`Dsl.style`（`Dsl.fs:206`）没有，空 CSS 会产出空 `<style></style>`。但 `</style` 消毒两边都有：`Dsl.style`、`InlineStyle` 的 5 个 `<style>` 生成点、`Scoper.scopedStyleBlock` 都走 `Escape.escapeRawTagClose "style"`（`Rendering/Escape.fs:71`），与第 8 章 `Elements.style` 语义一致。
+8. **Zess 是唯一的 CSS 预处理器**：`Zest.Markup` 不提供 `Stylesheet` / `InlineStyle` / `Scoper` / `Validator`，也没有 `stylesheet { }`。CSS 写 `.zess`，内联片段用 `Values.zess`。
+9. **`Values.zess` / `Values.djot` 与 `md` 同样先 dedent**：三引号字符串可以直接缩进。`Dsl.style` 只接收已经编译好的 CSS，不做语法处理。
 10. **`Values.md` 依赖 `Zest.Compiler.dll`**：只用 `Zest.Markup.dll` 的独立 FSI 场景（不经引擎 preamble）必须自己 `#r` 两份程序集，否则 `md` 在运行期 `TypeLoadException`（`Zest.Markup.fsproj:41-45`）。

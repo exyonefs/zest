@@ -5,8 +5,8 @@ title = "第 8 章 渲染层：HtmlNode、HTML 写出与格式化"
 # 第 8 章 渲染层：HtmlNode、HTML 写出与格式化
 
 **受众**：编译器维护者、需要给引擎扩渲染能力（新增元素/属性/压缩策略）的开发者。
-**代码**：`src/Zest.Compiler/Rendering/**`（15 个编译单元）+ `src/Zest.Compiler/Model/ContentPage.fs` 的 `HtmlNode`。
-**核心事实**：Zest 并存**两套 HTML DSL** —— 本章的 **节点树 DSL**（`HtmlNode` → 字符串）与第 9 章的**字符串 DSL**（`Zest.Markup.Dsl`，直接拼字符串）。站点脚本默认只拿到后者；节点树 DSL 服务于引擎内部（Markdown 内联、`page { }`、Zeta 侧的 Markdown 渲染器）。
+**代码**：`src/Zest.Compiler/Rendering/**`（12 个编译单元）+ `src/Zest.Compiler/Model/ContentPage.fs` 的 `HtmlNode`。
+**核心事实**：Zest 并存**两套 HTML DSL** —— 本章的 **节点树 DSL**（`HtmlNode` → 字符串）与第 9 章的**字符串 DSL**（`Zest.Markup.Dsl`，直接拼字符串）。站点脚本默认只拿到后者；节点树 DSL 服务于引擎内部（Markdown/Djot 内联、`page { }`、Zeta 侧的 Markdown 渲染器）。
 
 ---
 
@@ -31,7 +31,8 @@ Model(HtmlNode) → Rendering(Escape → Elements → Attributes → Modifiers �
 | `Components` | `Components.fs:15` | 是 | ⚠️ | 仅本层，构建链路未用 |
 | `HtmlWriter` | `HtmlWriter.fs:12` | 否 | ✅ | `PageBuilder.fs:66`、`Zest.Markup/Primitives/Values.fs:176` |
 | `Formatting` | `Formatting.fs:81` | 否 | ✅ | `FinalizeScript.fs:232-237`（注入 `_finalize.fsx`） |
-| `Markdown` | `Markdown.fs:25` | 否 | ✅ | `BuildRunner.fs:85`、`PageEvaluator.fs:85,96`、`PageStore.fs:121` |
+| `Markdown` | `Markdown.fs:25` | 否 | ✅ | `BuildRunner`（Zeta `{% markdown %}`）、`.md` 页面、`PageStore` |
+| `Djot` | `Djot.fs` | 否 | ✅ | `.djot` 页面、`PageStore`、`Authoring.djot`、`md` 之外的内容助手 |
 | `Authoring` | `Authoring.fs:19` | 否 | ✅ | `Zest.Markup/Primitives/Values.fs:181,186,198,205` |
 | `PageBuilder` | `PageBuilder.fs:12` | 否 | ✅ | FSI 前导代码 `let page = …`（`FsiRunner.fs:114/280`） |
 | `Pjax` | `Pjax.fs:22` | 否 | ✅ | `BuildRunner.fs:178`、`ZetaFilters.fs:395`、`DslSugar.fs:371` |
@@ -180,20 +181,20 @@ wrap_in / wrap_in_c / with_class / with_attr / validate_cond / guard_*          
 
 ---
 
-## 8.6 `Authoring`：`raw` / `md` / `js` 的唯一实现
+## 8.6 `Authoring`：`raw` / `md` / `djot` / `zess` / `js` 的唯一实现
 
-`Authoring.fs:10-17` 的注释是本章最重要的一句话：`raw`、`md`/`markdown`、`js`/`javascript` 在**三个表面**（字符串 DSL、`HtmlNode` 助手、`page { }` CE）都出现，全部委托到这里，以保证「一套 dedent 规则、一条 Markdown 管线、一个脚本转义」。
+`Authoring` 是内容助手的单一实现：`raw`、`md`/`markdown`、`djot`、`zess`/`styleBlock`、`js`/`javascript` 在**三个表面**（字符串 DSL、`HtmlNode` 助手、`page { }` CE）都出现，全部委托到这里，以保证「一套 dedent 规则、一条 Markdown 管线、一条 Djot 管线、一次 Zess 编译、一个脚本转义」。
 
 ```fsharp
 Authoring.dedent (text: string) : string            // :27
 Authoring.raw (html: string) : HtmlNode             // :50
-Authoring.md (markdownText: string) : HtmlNode      // :57  Raw (Markdown.toHtml (dedent s))
-Authoring.markdown                                  // :61
-Authoring.js (code: string) : HtmlNode              // :71  Raw (Escape.jsSafe (dedent code)) 于 <script>
-Authoring.javascript                                // :74
-Authoring.jsModule (code: string) : HtmlNode        // :77  <script type="module">
-Authoring.styleBlock (zess: string) : HtmlNode      // :82  Zess.processText → <style>
-Authoring.stylesheet (href: string) : HtmlNode      // :86  .zess 自动改写为 .css
+Authoring.md (markdownText: string) : HtmlNode      // Markdown → HTML（dedent）
+Authoring.djot (djotText: string) : HtmlNode        // Djot → HTML（dedent）
+Authoring.zess (zessSource: string) : HtmlNode      // Zess → <style>（dedent）
+Authoring.markdown / styleBlock                     // md / zess 的兼容别名
+Authoring.js (code: string) : HtmlNode              // <script> + jsSafe（dedent）
+Authoring.javascript / jsModule                     // 别名 / ES module
+Authoring.stylesheet (href: string) : HtmlNode      // .zess 自动改写为 .css
 ```
 
 `dedent` 的规则（`:27-44`）：按非空行的**最小缩进**裁掉公共前缀；全空输入 `Trim()`；`minIndent = 0` 时原样返回。它只处理「三引号字符串嵌在缩进 F# 代码里」这一种情况，不做 tab/空格混排归一化。
@@ -202,7 +203,7 @@ Authoring.stylesheet (href: string) : HtmlNode      // :86  .zess 自动改写�
 
 ---
 
-## 8.7 `Markdown`：唯一的 Markdown 入口
+## 8.7 `Markdown` 与 `Djot`：两个标记渲染入口
 
 ```fsharp
 Markdown.toHtml (markdown: string) : string   // :50
@@ -212,14 +213,16 @@ Markdown.toHtml (markdown: string) : string   // :50
 - **URL 消毒**（`:37-47`）：`href/action/formaction` 命中 `javascript|vbscript|data|file|blob:` → 改写为 `#`；`src` 命中 `javascript|vbscript|file:` → 改写为 `""`。Markdig 原样输出作者 URL，所以这一层不可省。
 - 空/`null` 输入返回 `""`（`:51`）。
 
-调用点（都在主链路上）：
+Markdown 调用点（都在主链路上）：
 
 | 调用点 | 用途 |
 | --- | --- |
-| `BuildRunner.fs:85` | `EngineHost.setMarkdownRenderer Markdown.toHtml` —— Zeta 的 `{% markdown %}` 标签 |
-| `PageEvaluator.fs:85`、`:96` | `.md` 页面正文转 HTML |
-| `PageStore.fs:121` | `includePartial` 对 Markdown 片段的转换 |
-| `FinalizeScript.fs:241` | 注入 `_finalize.fsx` 的 `md` 助手 |
+| `BuildRunner` | `ZetaHost.setMarkdownRenderer Markdown.toHtml` —— Zeta 的 `{% markdown %}` 标签 |
+| `PageEvaluator` | `.md` 页面正文转 HTML |
+| `PageStore` | `includePartial` 对 Markdown 片段的转换 |
+| `FinalizeScript` | 注入 `_finalize.fsx` 的 `md` 助手 |
+
+Djot 由独立的 `Zest.Djot` 包渲染，接缝在 `Rendering/Djot.fs`：`Djot.toHtml` 被 `PageEvaluator`（`.djot` 页面）、`PageStore`（片段）和 `Authoring.djot`（`.zest.fsx` 内联）调用。它不做 Markdown 的 URL 消毒——Djot 的原始 HTML 必须显式标注 `=html`，这是格式本身的安全边界。
 
 ---
 

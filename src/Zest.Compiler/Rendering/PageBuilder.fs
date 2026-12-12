@@ -11,6 +11,10 @@ open Zest.Compiler.Model
 
 type PageBuilder () =
     // ── Implicit yield core methods ────────────────────────────────
+    /// Implicit yield for a body that starts with a custom operation (for
+    /// example `page { djot "…" }`); custom operations carry their own state.
+    member _.Yield(()) : ContentPage = ContentPage.empty
+
     /// Implicit yield: a single HtmlNode is automatically appended as content.
     member _.Yield(node: HtmlNode) : ContentPage =
         { ContentPage.empty with ContentNodes = [node] }
@@ -289,6 +293,20 @@ type PageBuilder () =
     /// Alias for `md` — full name `markdown` for explicitness.
     [<CustomOperation "markdown">]
     member this.Markdown(s: ContentPage, mdText: string) = this.Md(s, mdText)
+
+    // ── djot: inject Djot rendered to HTML ──────────────────────
+    /// Inject Djot content, dedented and rendered by the shared helper.
+    /// Usage: `djot """# Hello\n\n_World_"""`
+    [<CustomOperation "djot">]
+    member _.Djot(s: ContentPage, djotText: string) =
+        { s with ContentNodes = s.ContentNodes @ [Authoring.djot djotText] }
+
+    // ── zess: inject a compiled Zess style block ─────────────────
+    /// Compile a Zess snippet and inject it as a `<style>` block.
+    /// Usage: `zess """let c = #112233\n.a { color: $c; }"""`
+    [<CustomOperation "zess">]
+    member _.Zess(s: ContentPage, zessSource: string) =
+        { s with ContentNodes = s.ContentNodes @ [Authoring.zess zessSource] }
 
 /// Partial view builder — render a reusable template fragment.
 /// Usage: `partial "card" { divC "card" [...] }`

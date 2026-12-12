@@ -10,17 +10,18 @@ namespace Zest.Cli;
 /// Reads CLI metadata (branding, version, and the help footer) from the
 /// bundled <c>.config/</c> resources and provides static access to it.
 /// The configuration is split by concern — <c>meta.toml</c> carries identity
-/// and branding, <c>help.toml</c> carries user-facing copy — and the two are
-/// merged into one table at load time.
+/// and branding, <c>help.toml</c> carries user-facing copy, and
+/// <c>packages.toml</c> carries every version — and the three are merged into
+/// one table at load time.
 /// </summary>
 ///
 /// <para><b>Resolution order:</b></para>
 /// <list type="number">
-///   <item><c>zest.meta.toml</c> and <c>zest.help.toml</c> embedded as manifest
-///     resources (used by the installed <c>dotnet tool</c> — works with no file
-///     on disk).</item>
-///   <item>The same two files under <c>.config/</c>, found by walking up to
-///     the repository root (local dev).</item>
+///   <item><c>zest.meta.toml</c>, <c>zest.help.toml</c> and
+///     <c>zest.packages.toml</c> embedded as manifest resources (used by the
+///     installed <c>dotnet tool</c> — works with no file on disk).</item>
+///   <item>The same files under <c>.config/</c>, found by walking up to the
+///     repository root (local dev).</item>
 ///   <item>Hard-coded minimal defaults (last resort).</item>
 /// </list>
 /// Loaded once at first access via <see cref="Lazy{T}"/>.
@@ -30,10 +31,10 @@ internal static class HelpRenderer
     internal sealed record HelpRow(string Usage, string Description);
 
     /// Manifest resource names produced by the EmbeddedResource items in the csproj.
-    private static readonly string[] ResourceNames = { "zest.meta.toml", "zest.help.toml" };
+    private static readonly string[] ResourceNames = { "zest.meta.toml", "zest.help.toml", "zest.packages.toml" };
 
     /// File names looked up under <c>.config/</c> when no resource is embedded.
-    private static readonly string[] FileNames = { "meta.toml", "help.toml" };
+    private static readonly string[] FileNames = { "meta.toml", "help.toml", "packages.toml" };
 
     private static readonly Lazy<TomlTable> _config = new(() => LoadConfig());
 
@@ -159,17 +160,20 @@ internal static class HelpRenderer
         var t = new TomlTable();
         var meta = new TomlTable
         {
-            ["version"] = "0.0.0",
-            ["header"] = "Zest v{0} — Zealous Efficient Static Toolkit",
+            ["header"] = "Zest v{0} — Explicit Static-site Toolkit",
             ["ecosystem"] = "Ecosystem: .zest.fsx + .zeta + .zess"
         };
         t["meta"] = meta;
+        t["version"] = "0.0.0";
         return t;
     }
 
     // ── Public API ─────────────────────────────────────────
 
-    public static string Version => GetMeta("version");
+    /// Version comes from packages.toml's root `version` key. The meta.toml
+    /// fallback keeps older embedded resources working.
+    public static string Version =>
+        GetRoot("version") is { Length: > 0 } version ? version : GetMeta("version");
     public static string Header => GetMeta("header");
     public static string Ecosystem => GetMeta("ecosystem");
     public static string HelpSuffix => Get("suffix", "help_message");
@@ -213,6 +217,13 @@ internal static class HelpRenderer
     }
 
     // ── Helpers ────────────────────────────────────────────
+
+    private static string GetRoot(string key)
+    {
+        return Config.TryGetValue(key, out var value)
+            ? value?.ToString()?.Trim() ?? ""
+            : "";
+    }
 
     private static string GetMeta(string key)
     {

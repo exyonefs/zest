@@ -21,7 +21,9 @@
 <body>
   {% include "header.zeta" %}
   <div class="layout">
-    {% include "sidebar.zeta" %}
+    <div class="sidebar-slot">
+      {% include "sidebar.zeta" %}
+    </div>
     <main class="main">
       {% block content %}{{ content | safe }}{% endblock %}
     </main>

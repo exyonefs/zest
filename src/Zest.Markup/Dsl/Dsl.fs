@@ -192,8 +192,9 @@ module Dsl =
     let title ch = elem "title" [] ch
     let meta attrs = voidElem "meta" attrs
     let link rel href = voidElem "link" [attr "rel" rel; attr "href" href]
-    // `stylesheet` is the Zess computation-expression builder in `Stylesheet`;
-    // for the `<link rel="stylesheet">` tag use `link "stylesheet" href`.
+    // For the `<link rel="stylesheet">` tag use `link "stylesheet" href`.
+    // Zess sources compile through the `zess` content helper; there is no
+    // separate F# CSS builder.
     // `script` is not a void element: a self-closing slash leaves the parser in
     // script-data state and swallows the rest of the document.
     let script src = elem "script" [attr "src" src] []
@@ -205,8 +206,6 @@ module Dsl =
     /// with the same helper `Zest.Compiler.Rendering.Elements.style` uses.
     let style css =
         elem "style" [] [raw (Zest.Compiler.Rendering.Escape.escapeRawTagClose "style" css)]
-    // `styleZess` lives in `InlineStyle` alone — it returns "" for blank input
-    // instead of emitting an empty `<style>` tag.
 
     // ---- Class-shortcut helpers ----
     let divClass cls ch = elem "div" [attr "class" cls] ch

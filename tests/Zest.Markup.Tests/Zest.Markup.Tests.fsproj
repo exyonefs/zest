@@ -22,7 +22,7 @@
     <Compile Include="DslTests.fs" />
     <Compile Include="TextAndDateTests.fs" />
     <Compile Include="SequencesTests.fs" />
-    <Compile Include="StylesheetTests.fs" />
+    <Compile Include="ContentHelpersTests.fs" />
     <Compile Include="SeoAndFeedsTests.fs" />
     <Compile Include="CollectionsTests.fs" />
   </ItemGroup>

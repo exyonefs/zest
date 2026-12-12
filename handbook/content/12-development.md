@@ -5,7 +5,7 @@ title = "第 12 章 开发、测试与排查"
 # 第 12 章 开发、测试与排查
 
 **受众**：要给 Zest 提 PR、加过滤器/命令/Zess 模块的人，以及要在现场定位构建失败的人。
-**代码**：`zest.sln`、`Directory.Build.props`、`.config/meta.toml`、`.github/workflows/build.yml`、`tests/**`、`tests_external/**`。
+**代码**：`zest.sln`、`Directory.Build.props`、`.config/meta.toml`、`.config/packages.toml`、`.github/workflows/build.yml`、`tests/**`、`tests_external/**`。
 
 ---
 
@@ -35,7 +35,7 @@ title = "第 12 章 开发、测试与排查"
 - **默认不产符号、不产 XML 文档**（`DebugType = none`、`DebugSymbols = false`）—— 需要覆盖率时必须显式 `-p:DebugType=portable`（CI 的 test job 就这么做）；
 - `IsPackable = false` 是默认值：Compiler/Markup 随 `zest` 工具包发布；`Zest.Djot`、`Zest.Zess`、`Zest.Zeta` 显式开启并各自发布；
 - F# 项目额外 `NoWarn = 0025;0026;0064;3218`，并固定 `FSharpCoreImplicitPackageVersion = 10.1.204`；
-- CLI 版本从 `.config/meta.toml` 读出，组件包版本从 `.config/packages.toml` 读出（`ZestDjotVersion` / `ZestZessVersion` / `ZestZetaVersion`）。项目文件不再硬编码版本号。
+- 所有版本从 `.config/packages.toml` 读出（`ZestVersion` / `ZestDjotVersion` / `ZestZessVersion` / `ZestZetaVersion`）；CLI 帮助横幅嵌入同一文件。项目文件不再硬编码版本号。
 
 ---
 
@@ -64,7 +64,7 @@ dotnet test zest.sln --filter "FullyQualifiedName~FsiSession"
 | 层 | 位置 | 覆盖什么 |
 | --- | --- | --- |
 | 引擎单元 | `tests/Zest.Compiler.Tests/*.fs` | Zess 求值/写出、Zeta 标签与过滤器、FrontMatter、SitePaths、增量缓存、格式化、Escape |
-| DSL 单元 | `tests/Zest.Markup.Tests` | `Dsl`/`DslSugar`/`Collections`/`Stylesheet`/`Seo` 等纯函数 |
+| DSL 单元 | `tests/Zest.Markup.Tests` | `Dsl`/`DslSugar`/`Values`（`md`/`djot`/`zess`）/`Collections`/`Seo` 等纯函数 |
 | CLI | `tests/Zest.Cli.Tests` | `CliOptionsTests`（`CliParser` 选项/默认值）、`ConfigLoaderTests`（键解析、默认值、校验） |
 | 端到端 | `tests_external/Zest.Cli.IntegrationTests/CliIntegrationTests.fs` | `--version`/`--help`/未知命令的退出码；`init --empty` 与 `init`（Starter）的落地文件；`zess file -o out.css` 的编译结果与 `.map`；`build` 的产物存在性 |
 
@@ -105,7 +105,7 @@ dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -r win-x64 --self-contain
 
 ### 12.5.2 新增 Zess 内置模块（`@use "zest:xxx"`）
 
-1. 在 `src/Zest.Compiler/Zess/UseResolver.fs`（`@use` 解析）与 `Zess/Modules.fs` / `Zess/BuiltinStyles.fs`（内置规则与样式）里，把 `zest:xxx` 映射到一份新规则；
+1. 在 `src/Zest.Evaluation/UseResolver.fs`（`@use` 解析）与 `Evaluation/UseModules.fs` / `Evaluation/BuiltinStyles.fs`（内置规则与样式）里，把 `zest:xxx` 映射到一份新规则；
 2. 模块内只允许声明变量与 `@mixin`（Zess 没有函数，只有 mixin）；
 3. 加测试并跑 `tests/Zest.Compiler.Tests` 的 Zess 套件 —— 缓存层（第 6 章的三层缓存）会跨用例残留，测试里要 `Zess.clearCaches()`。
 
@@ -165,7 +165,7 @@ dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -r win-x64 --self-contain
 
 1. **集成测试要真实可执行文件**：只跑 `tests/` 不够，`tests_external` 覆盖了 FSI 与文件系统交互，是回归防线。
 2. **覆盖率门禁 80%**：新增分支没有测试会直接卡 CI。
-3. **版本只在 `.config/`**：CLI 版本写 `meta.toml`，组件包版本写 `packages.toml`；不要在项目文件里写死 `Version`。`Directory.Build.props` 会把它们映射为全局属性。
+3. **版本只在 `.config/packages.toml`**：`version` 是 CLI/工具，`djot`/`zess`/`zeta` 是组件包；不要在项目文件里写死 `Version`。`Directory.Build.props` 会把它们映射为全局属性。
 4. **Starter 与 csproj 必须同步**：模板文件的增删都要动嵌入清单。
 5. **`--no-incremental` 只影响本次**：它不改配置、不删缓存文件；要做干净发布请用 `zest clean` + `build`。
 6. **测试里用 `Zess.clearCaches()`**：三层缓存是进程级的，跨用例会互相污染。

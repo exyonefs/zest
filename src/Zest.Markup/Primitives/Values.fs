@@ -166,7 +166,7 @@ module Values =
     let configGet (key: string) (defaultValue: string) (cfg: Map<string, string>) =
         match cfg.TryFind key with Some v -> v | None -> defaultValue
 
-    // ── Inline content: raw / md / markdown / js / javascript ───
+    // ── Inline content: raw / md / markdown / djot / zess / js ───
     // The string DSL returns plain strings that drop into `render [ ... ]`.
     // Every helper delegates to Zest.Compiler.Rendering.Authoring, the single
     // implementation also used by the HtmlNode helpers and the `page { }` CE,
@@ -190,6 +190,15 @@ module Values =
 
     /// Alias for `md` — dedent is now built in, so both names behave the same.
     let mdDedent (markdownText: string) : string = md markdownText
+
+    /// Render an inline Djot string to an HTML string, dedented first.
+    let djot (djotText: string) : string =
+        renderInline (Zest.Compiler.Rendering.Authoring.djot djotText)
+
+    /// Compile an inline Zess snippet and return a `<style>` block string.
+    /// The source is dedented first, matching `md` and `djot`.
+    let zess (zessSource: string) : string =
+        renderInline (Zest.Compiler.Rendering.Authoring.zess zessSource)
 
     /// Embed an inline JavaScript block as `<script>…</script>`, dedented and
     /// passed through the shared `jsSafe` escape. Use `jsonBlock` for typed

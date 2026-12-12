@@ -25,9 +25,11 @@ title = "第 10 章 写作指南：页面、布局、分页与 hook"
 | `_prebuild.fsx` | 构建前 hook，**只认根目录同名文件** | 否 |
 | `_finalize.fsx` | 构建后 hook，**只认根目录同名文件** | 否 |
 
+Starter 里有 8 篇文章：5 篇 Markdown、3 篇 Djot（`writing-in-djot`、`welcome-to-zest` 与 `2026-12-12-djot-syntax`）。
+
 `content/` 的名字可配（`ContentDir` 为空表示自动：有 `content/` 就用它，否则用项目根，`SiteConfig.fs:82-84`）。
 
-Starter 的产物（`content/posts/2026-08-02-welcome-to-zest.djot:16-30` 的实测清单）：
+Starter 的产物（含 2026-12-12 的 Djot 语法文章）：
 
 ```
 index.html                 首页，每页 5 篇
@@ -46,7 +48,7 @@ posts/<slug>/index.html
 
 ## 10.2 选哪种页面格式
 
-三种源文件，判定规则在 `Execution/FsiRunner.fs:224-246`（第 7 章）：
+四种源文件，判定规则在 `Execution/FsiRunner.fs`（第 7 章）：
 
 | 格式 | 何时用 | 正文处理 |
 | --- | --- | --- |
@@ -55,7 +57,7 @@ posts/<slug>/index.html
 | `.zeta` | 需要模板逻辑（循环/条件/include）但不想写 F# | Zeta 引擎渲染 |
 | `.zest.fsx` | 需要真数据运算（分组、排序、拼 XML） | FSI 求值，stdout 即正文 |
 
-`.zest.fsx` 的判定：文件名以 `.zest.fsx` 结尾即命中；`.fsx`/`.md` 一律不是（`:222-227`）；其余文件看**首个非注释、非 `#r`/`#load` 行**是否以 `render`/`page`/`let `/`open `/`div`/`h1`… 开头（`:229-239`）。
+`.zest.fsx` 的判定：文件名以 `.zest.fsx` 结尾即命中；`.fsx`/`.md`/`.djot` 一律不是；其余文件看**首个非注释、非 `#r`/`#load` 行**是否以 `render`/`page`/`let `/`open `/`div`/`h1`… 开头（`:229-239`）。
 
 ---
 

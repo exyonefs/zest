@@ -1,13 +1,16 @@
-# ─── Component package versions ───────────────────────────────
-# Single source of truth for the standalone NuGet libraries. The CLI
-# version lives in meta.toml (it is also printed in `zest --help`);
-# everything else that is packed is versioned here.
+# ─── Versions ─────────────────────────────────────────────────
+# Single source of truth for every version in the repository:
+#   version      the Zest CLI / tool package
+#   djot         the Zest.Djot component package
+#   zess         the Zest.Zess component package
+#   zeta         the Zest.Zeta component package
 #
-# Directory.Build.props reads these values with MSBuild property
-# functions and exposes them as ZestDjotVersion / ZestZessVersion /
-# ZestZetaVersion. Each package project maps them onto Version,
-# AssemblyVersion and FileVersion.
+# Directory.Build.props reads these keys with MSBuild property functions
+# and exposes them as ZestVersion / ZestDjotVersion / ZestZessVersion /
+# ZestZetaVersion. The CLI embeds this file as `zest.packages.toml`, so the
+# help banner shows the same value. Bump versions here, never in projects.
 
-djot = "0.2.1"
-zess = "1.0.1"
-zeta = "1.0.1"
+version = "1.1.0"
+djot    = "0.2.2"
+zess    = "1.1.0"
+zeta    = "1.1.0"

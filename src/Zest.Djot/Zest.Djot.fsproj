@@ -8,7 +8,8 @@
     <!-- Independent NuGet package. The library has no dependencies beyond
          FSharp.Core, so it can be consumed by any .NET project, with or
          without Zest. Version follows the upstream djot.lua release that
-         this port tracks (0.2.1), so behaviour can be compared directly. -->
+         this port tracks (0.2.1). The package version is managed in
+         .config/packages.toml and may move for port-only fixes. -->
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Zest.Djot</PackageId>

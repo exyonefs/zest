@@ -133,10 +133,28 @@ code, kbd, samp [
 
 /* -- 5. 侧边导航 ---------------------------------------------------------- */
 
+/* The slot reserves the grid column; the nav itself is fixed so it cannot
+   drift or jitter while the document scrolls. The left offset mirrors the
+   centred shell: 1.5rem padding until the shell reaches its max width, then
+   the centred gutter. */
+.sidebar-slot [
+  width: sidebar-w;
+]
+
 .sidebar [
-  position: sticky;
+  position: fixed;
   top: 5rem;
+  left: 1.5rem;
+  width: sidebar-w;
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
   font-size: 0.875rem;
+]
+
+@media (min-width: 1216px) [
+  .sidebar [
+    left: calc((100vw - 76rem) / 2 + 1.5rem);
+  ]
 ]
 
 .sidebar__label [
@@ -489,8 +507,16 @@ code, kbd, samp [
     padding: 1.5rem 1.25rem 3rem;
   ]
 
+  .sidebar-slot [
+    width: auto;
+  ]
+
   .sidebar [
     position: static;
+    left: auto;
+    width: auto;
+    max-height: none;
+    overflow: visible;
     margin-bottom: 2rem;
     padding-bottom: 1rem;
     border-bottom: 1px solid rule;

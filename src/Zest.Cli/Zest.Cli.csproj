@@ -51,18 +51,21 @@
     <ProjectReference Include="..\Zest.Zeta\Zest.Zeta.fsproj" />
   </ItemGroup>
 
-  <!-- CLI branding and help text live in .config/, split by concern:
-       meta.toml (name, version, tagline) and help.toml (help copy). Both are
-       embedded as resources so the tool works immediately after
-       `dotnet tool install` without needing to locate them on disk.
-       HelpRenderer merges them and falls back to the files on disk during
-       local development. -->
+  <!-- CLI branding, help text and versions live in .config/: meta.toml
+       (identity, tagline), help.toml (help copy) and packages.toml (every
+       version, including the CLI). All three are embedded as resources so the
+       tool works immediately after `dotnet tool install` without needing to
+       locate them on disk. HelpRenderer merges them and falls back to the
+       files on disk during local development. -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\.config\meta.toml">
       <LogicalName>zest.meta.toml</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="..\..\.config\help.toml">
       <LogicalName>zest.help.toml</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\.config\packages.toml">
+      <LogicalName>zest.packages.toml</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 

@@ -17,11 +17,6 @@
     <Compile Include="Primitives/Sequences.fs" />
     <Compile Include="Primitives/Values.fs" />
 
-    <!-- Css: the Zess stylesheet DSL, validation, scoping, and the inline style API -->
-    <Compile Include="Css/Stylesheet.fs" />
-    <Compile Include="Css/Validator.fs" />
-    <Compile Include="Css/Scoper.fs" />
-    <Compile Include="Css/InlineStyle.fs" />
 
     <!-- Component: high-level component builders (Compound opens DslSugar) -->
     <Compile Include="Component/Components.fs" />

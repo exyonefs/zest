@@ -2,7 +2,7 @@
 # 都从这一份数据渲染，模板里不再手写章节列表。
 #
 # url 必须与 content/ 下同名文件的默认路由一致：<文件名>/ ，例如
-# content/01-architecture.md → /01-architecture/ 。
+# content/01-architecture.md → /01-architecture/、content/13-djot.djot → /13-djot/ 。
 # 数组顺序即阅读顺序，因此不需要额外的排序字段。
 
 [[items]]
@@ -76,3 +76,9 @@ n = 12
 title = "开发、测试与排查"
 url = "/12-development/"
 summary = "构建/测试/打包、新增模块 checklist，以及现场故障排查。"
+
+[[items]]
+n = 13
+title = "Djot 标记语言"
+url = "/13-djot/"
+summary = "块级与行内语法、属性、脚注、div、数学，以及 Djot 与 Markdown 的差异。"

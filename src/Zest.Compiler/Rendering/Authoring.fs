@@ -60,6 +60,13 @@ module Authoring =
     /// Alias for `md` — the full name for explicitness.
     let markdown (markdownText: string) : HtmlNode = md markdownText
 
+    // ── Djot ─────────────────────────────────────────────────────
+
+    /// Render an inline Djot string as an HtmlNode. Triple-quoted bodies are
+    /// dedented first, exactly like `md`.
+    let djot (djotText: string) : HtmlNode =
+        Raw(Djot.toHtml (dedent djotText))
+
     // ── Inline JavaScript ────────────────────────────────────────
 
     let private scriptNode (attrs: (string * string) list) (code: string) : HtmlNode =
@@ -76,11 +83,15 @@ module Authoring =
     /// Like `js`, but emits `<script type="module">`.
     let jsModule (code: string) : HtmlNode = scriptNode [ "type", "module" ] code
 
-    // ── Stylesheets ──────────────────────────────────────────────
+    // ── Zess styles ──────────────────────────────────────────────
 
-    /// Compile a Zess snippet inline as a `<style>` node.
-    let styleBlock (ZessSource: string) : HtmlNode =
-        Element("style", [], [Raw(Zess.processText ZessSource)])
+    /// Compile a Zess snippet and emit it as an inline `<style>` node.
+    /// Triple-quoted bodies are dedented first, like `md` and `djot`.
+    let zess (zessSource: string) : HtmlNode =
+        Element("style", [], [Raw(Zess.processText (dedent zessSource))])
+
+    /// Alias for `zess`, retained for the previous name.
+    let styleBlock (zessSource: string) : HtmlNode = zess zessSource
 
     /// Reference an external stylesheet (.zess → .css auto-rewritten).
     let stylesheet (href: string) : HtmlNode =

@@ -30,8 +30,9 @@ title = "手册说明"
 
 | 覆盖 | 不覆盖 |
 | --- | --- |
-| `src/Zest.Compiler`（F#，75 个编译单元）全部模块 | 测试用例的逐条断言（只引用其作为行为证据） |
-| `src/Zest.Markup`（F#，17 个编译单元）全部模块 | `.github/` CI 配置细节 |
+| `src/Zest.Compiler`（F#）全部模块 | 测试用例的逐条断言（只引用其作为行为证据） |
+| `src/Zest.Markup`（F#，13 个编译单元）全部模块 | `.github/` CI 配置细节 |
+| `src/Zest.Djot` / `Zest.Zess` / `Zest.Zeta` 三个独立包 | 各包内部算法逐行讲解（只讲公开契约与接入点） |
 | `src/Zest.Cli`（C#，命令层与运行时）全部模块 | 第三方库（Markdig / Tomlyn / ImageSharp）内部实现 |
 | 构建产物、缓存文件、hook 协议 | 已发布的历史版本差异 |
 
@@ -63,7 +64,7 @@ title = "手册说明"
 
 **Step 7 — 交叉校验。** 抽查手册中的符号名与行号是否能 `grep` 命中；凡 `README.md` 与本手册冲突处，逐条列入手册的「对账」小节。
 
-**Step 8 — 维护规则。** 改动下列任一项时，必须同步更新对应章节：`*.fsproj`/`*.csproj` 的编译顺序（第 1、12 章）、hook 注入的 F# 前导代码（第 7 章）、Zeta 标签/过滤器（第 5 章）、Zess 语法（第 6 章）、`_config.toml` 键（第 11 章）。
+**Step 8 — 维护规则。** 改动下列任一项时，必须同步更新对应章节：`*.fsproj`/`*.csproj` 的编译顺序（第 1、12 章）、hook 注入的 F# 前导代码（第 7 章）、Zeta 标签/过滤器（第 5 章）、Zess 语法（第 6 章）、`_config.toml` 键（第 11 章）、Djot 语法（第 13 章）。
 
 ## 5. 章节索引
 
@@ -73,14 +74,15 @@ title = "手册说明"
 | 2 | [02-cli.md](02-cli.md) | 命令分发、选项解析、退出码、DevServer/Preview/Watcher/LiveReload/Logger/Starter | `src/Zest.Cli/**` |
 | 3 | [03-build-pipeline.md](03-build-pipeline.md) | `BuildRunner` 14 个阶段、内容管线、布局链、增量缓存、taxonomy/分页、资产 | `Zest.Compiler/Build/**` |
 | 4 | [04-content-model.md](04-content-model.md) | `SiteConfig`、文件类型、目录约定、front matter / `// @` 注解、permalink | `Zest.Compiler/Model/**`、`Build/FrontMatterParser.fs`、`Build/PermalinkRouter.fs` |
-| 5 | [05-zeta.md](05-zeta.md) | Zeta 模板语法、变量模型、过滤器、Loader、错误类型 | `Zest.Compiler/Zeta/**` |
-| 6 | [06-zess.md](06-zess.md) | Zess 三种语法、编译管线、`@use` 模块、内置函数、缓存 | `Zest.Compiler/Zess/**` |
+| 5 | [05-zeta.md](05-zeta.md) | Zeta 模板语法、变量模型、过滤器、Loader、错误类型 | `Zest.Zeta/**`、`Zest.Compiler/Templating/**` |
+| 6 | [06-zess.md](06-zess.md) | Zess 三种语法、编译管线、`@use` 模块、内置函数、缓存 | `Zest.Zess/**` |
 | 7 | [07-execution.md](07-execution.md) | FSI 会话、批量求值、`PageStore`、两个 hook 脚本、DSL 程序集隔离 | `Zest.Compiler/Execution/**` |
 | 8 | [08-rendering.md](08-rendering.md) | `HtmlNode`、Elements/Attributes/Modifiers、HtmlWriter、Markdown、PageBuilder 等 | `Zest.Compiler/Rendering/**` |
-| 9 | [09-markup-dsl.md](09-markup-dsl.md) | 面向作者的 F# DSL：元素助手、`Stylesheet`、`Collections`、`Seo`/`Feeds` | `src/Zest.Markup/**` |
+| 9 | [09-markup-dsl.md](09-markup-dsl.md) | 面向作者的 F# DSL：元素助手、`djot`/`zess` 内容助手、`Collections`、`Seo`/`Feeds` | `src/Zest.Markup/**` |
 | 10 | [10-authoring.md](10-authoring.md) | 写作指南：页面脚本模板、布局、分页、taxonomy、hook 示例 | 全部，含 `Zest.Cli/Starter/**` 真实样例 |
 | 11 | [11-configuration.md](11-configuration.md) | `_config.toml` 全量键位参考与优先级 | `Zest.Cli/Config/ConfigLoader.cs`、`Model/SiteConfig.fs` |
 | 12 | [12-development.md](12-development.md) | 构建/测试/打包、新增模块 checklist、故障排查 | `*.sln`、`tests/**` |
+| 13 | [13-djot.djot](13-djot.djot) | Djot 块级/行内语法、属性、div、数学、与 Markdown 的差异 | `Zest.Djot/**`、`Rendering/Djot.fs` |
 
 ## 6. README 与实现的对账
 
@@ -88,8 +90,8 @@ title = "手册说明"
 
 | 主题 | 仓库根 `README.md` 的说法 | 代码实际行为 | 证据 |
 | --- | --- | --- | --- |
-| 变量赋值标签 | `{% assign %}` | 只实现 `{% set %}`；`assign` 无对应分支 | `Zeta/Renderer.fs` 的标签分派表、`Tokens.fs` |
-| 帮助文案来源 | — | 全部文案在 `.config/help.toml` 内嵌资源中，`Program.cs` 不再硬编码 | `.config/help.toml:1`、`Zest.Cli/Zest.Cli.csproj` |
+| 变量赋值标签 | `{% assign %}` | 只实现 `{% set %}`；`assign` 无对应分支 | `Zest.Zeta/Rendering/Renderer.fs` 的标签分派表、`Tokens.fs` |
+| 帮助文案与版本 | — | 文案在 `.config/help.toml`，版本在 `.config/packages.toml`；两者都作为内嵌资源合并 | `.config/help.toml`、`.config/packages.toml`、`Zest.Cli/Zest.Cli.csproj` |
 | HTML 美化/压缩 | 未提阶段 | 明确**不是**构建阶段，只能由 `_finalize.fsx` 的 `rewriteFiles`/`formatHtml`/`minifyHtml` 完成 | `Build/BuildRunner.fs:260-265` |
 | ~~`Rendering.Partials` / `Shortcodes` / `PageData` / `PagedResult`~~ | 未提 | **已删除**：与 `PageStore.includePartial`、Zeta `include`、`Collections.paginate`、`Context` 重复且无人调用 | 文件与测试一并移除 |
 | `page { }` 计算表达式 | 未提 | 37 个 `[<CustomOperation>]`（`MatchBuilder` 另有 1 个）。前导代码以 `let page = Zest.Compiler.Rendering.PageBuilder()` 暴露，**站点脚本可用**，隐式 yield 的字符串按 HTML 原样输出 | `FsiRunner.fs:114/280`、`Rendering/PageBuilder.fs:15-66` |

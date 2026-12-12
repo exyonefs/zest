@@ -61,7 +61,7 @@ module FileTypes =
 
     // ── Style extensions ───────────────────────────────────
 
-    /// Zest Stylesheet (CSS superset with nesting/vars).
+    /// Zess stylesheet (CSS superset with nesting/vars).
     [<Literal>]
     let Zess = ".zess"
 

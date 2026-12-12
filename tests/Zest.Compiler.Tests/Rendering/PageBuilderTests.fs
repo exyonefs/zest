@@ -29,3 +29,14 @@ module PageBuilderTests =
                     Elements.li [ Elements.text "3" ] ]
         }
         Assert.Equal("<li>1</li><li>2</li><li>3</li>", page.Content)
+
+    [<Fact>]
+    let PageBuilder_DjotOperation_RendersDjotContent () =
+        let page = PageBuilder.page { djot "Hello _djot_." }
+        Assert.Contains("<em>djot</em>", page.Content)
+
+    [<Fact>]
+    let PageBuilder_ZessOperation_CompilesStyleBlock () =
+        let page = PageBuilder.page { zess "let c = #112233\n.a { color: $c; }" }
+        Assert.Contains("<style>", page.Content)
+        Assert.Contains("color: #112233;", page.Content)

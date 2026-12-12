@@ -1,7 +1,7 @@
 # ─── Zest CLI Help Text ───────────────────────────────
 # Every user-facing string shown by the CLI. Embedded as the manifest
 # resource `zest.help.toml` and read by Zest.App.CommandLine.HelpRenderer,
-# which merges it with meta.toml.
+# which merges it with meta.toml and packages.toml.
 #
 # Commands and options are arrays so the display order is the order written
 # here. Each command also owns a [build] / [serve] / [preview] table holding

@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Zest SSG</h1>
-<p align="center"><em>Zest: Extremely Static-site Toolkit</em></p>
+<p align="center"><em>Zest: Explicit Static-site Toolkit</em></p>
 <p align="center">
   <a href="LICENSE">License</a> · <a href="#quick-start">Quick Start</a> · <a href="#documentation">Docs</a>
 </p>
@@ -141,7 +141,7 @@ render [
 ]
 ```
 
-The engine pre-opens the DSL for `.zest.fsx` pages (it also opens `Values`, `Seo` and `Feeds`). In plain FSI, `open Zest.Markup` alone is enough for the markup and CSS DSL — `Dsl`, `DslSugar`, `Stylesheet`, `InlineStyle`, `Components`, `Compound` and `Collections` are all `[<AutoOpen>]` — while the content helpers in `Values` (`md`, `chunk`, …), `Seo` and `Feeds` still need an explicit `open`.
+The engine pre-opens the DSL for `.zest.fsx` pages (it also opens `Values`, `Seo` and `Feeds`). In plain FSI, `open Zest.Markup` alone is enough for the markup DSL — `Dsl`, `DslSugar`, `Components`, `Compound` and `Collections` are all `[<AutoOpen>]` — while the content helpers in `Values` (`md`, `djot`, `zess`, `chunk`, …), `Seo` and `Feeds` still need an explicit `open`. Zess (`.zess`) is the only CSS preprocessor; there is no separate F# CSS builder.
 
 ### Example: a `.zest.fsx` page
 
@@ -206,6 +206,30 @@ Compiles to:
   padding-block: 1rem;
   border-radius: 9999px;
 }
+```
+
+### Example: inline Djot and Zess helpers
+
+`djot` renders a Djot string to HTML and `zess` compiles a Zess snippet into a `<style>` block. Both dedent triple-quoted bodies exactly like `md`:
+
+```fsharp
+// @title Mixed content
+// @layout default
+open Zest.Markup
+
+render [
+    zess """
+let primary = #3b82f6
+.btn { color: $primary; }
+"""
+    djot """
+## Djot in an F# page
+
+Djot supports _emphasis_, *strong* text and footnotes.[^1]
+
+[^1]: Rendered by Zest.Djot.
+"""
+]
 ```
 
 ### Data
@@ -350,7 +374,7 @@ site context, `_site` output) live in `Zest.Compiler`, not in those packages.
 | Path               | Purpose                                                                 |
 |--------------------|-------------------------------------------------------------------------|
 | `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#), plus the standalone library packages `Zest.Djot`, `Zest.Zess` and `Zest.Zeta`. |
-| `.config/`    | Configuration and versions: `meta.toml` (CLI identity, branding, version), `help.toml` (all help copy) and `packages.toml` (component package versions). The TOML files are embedded into the tool as manifest resources. |
+| `.config/`    | Configuration and versions: `meta.toml` (CLI identity and branding), `help.toml` (all help copy) and `packages.toml` (every version: CLI, Djot, Zess, Zeta). The TOML files are embedded into the tool as manifest resources. |
 | `.claude/`         | Claude Code settings and permissions. The engineering contract itself lives in `CLAUDE.md` at the root. |
 | `.devcontainer/`   | Reproducible development container: `devcontainer.json` plus a .NET SDK `Dockerfile`. |
 | `.husky/`          | Git hooks (`pre-commit`, `commit-msg`) and installers that set `core.hooksPath`. |
@@ -368,7 +392,7 @@ dependency order, which is why directories are interleaved in the project file.
 ```
 src/Zest.Cli/            C#   Program, Cli/, Command/, Config/, Runtime/, Starter/
 src/Zest.Compiler/       F#   Primitives/ Model/ Templating/ Build/ Rendering/ Execution/ Media/
-src/Zest.Markup/         F#   Dsl/ Primitives/ Css/ Component/ Query/ Metadata/
+src/Zest.Markup/         F#   Dsl/ Primitives/ Component/ Query/ Metadata/
 src/Zest.Djot/           F#   Primitives/ Model/ Parsing/ Rendering/ Adapter/
 src/Zest.Zess/           F#   Syntax/ Parsing/ Evaluation/ Rendering/ Runtime/ Bundle.fs
 src/Zest.Zeta/           F#   Model/ Runtime/ Syntax/ Parsing/ Evaluation/ Rendering/ Engine.fs
@@ -490,6 +514,9 @@ wins, so give each route exactly one source file.
 | Loops                | `@each`, `@for`                                                           |
 | Conditionals         | `@if`, `@else`                                                            |
 | Built-in modules     | `@use "zest:utilities"`, `@use "zest:palette"`, etc.                      |
+
+Zess is the only CSS authoring layer. The former F# `Stylesheet` / `InlineStyle` DSL
+has been removed; use `.zess` sources or the `zess` content helper instead.
 
 ### Layout Routing
 

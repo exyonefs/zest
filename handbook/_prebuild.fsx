@@ -13,8 +13,10 @@ else
 
 // 章节数从 content/ 里数出来（文件名以两位序号开头），不在模板里写死。
 let chapters =
-    Directory.GetFiles(Path.Combine(__projectRoot, "content"), "*.md")
-    |> Array.filter (fun file ->
+    [ "*.md"; "*.djot" ]
+    |> List.collect (fun pattern ->
+        Directory.GetFiles(Path.Combine(__projectRoot, "content"), pattern) |> List.ofArray)
+    |> List.filter (fun file ->
         let name = Path.GetFileName file
         name.Length > 2 && Char.IsDigit name.[0] && Char.IsDigit name.[1])
 
