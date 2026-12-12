@@ -3,6 +3,10 @@
 #   Settings → Pages → Build and deployment → Source: Deploy from a branch
 #                                → Branch: gh-pages / (root)
 #
+# Deployment is manual: run this workflow from the Actions tab (or with
+# `gh workflow run handbook`) when the documentation should go live. Pushes to
+# main do not publish automatically.
+#
 # The site is built from handbook/ (config, layouts, includes, data, Zess
 # stylesheet and the chapters in handbook/content).  The compiler itself is
 # built from src/, so documentation is always rendered by the current code.
@@ -10,13 +14,6 @@
 name: handbook
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'handbook/**'
-      - 'src/**'
-      - 'Directory.Build.props'
-      - '.github/workflows/handbook.yml'
   workflow_dispatch:
 
 permissions:

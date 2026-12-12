@@ -1,0 +1,92 @@
++++
+title = "Writing in Djot"
+layout = "post"
+date = 2026-07-21
+description = "Headings, tables, code, quotations and lists — the Djot palette for a post body."
+tags = ["djot", "writing"]
+categories = ["writing"]
++++
+
+The body of a post can be Djot. This page is a reference for what the renderer understands, so the pieces can be copied instead of guessed.
+
+## Headings
+
+`##` and `###` nest as expected, and the stylesheet keeps them in the same measure as the body text. Never type a number yourself — headings are structure, not sequence.
+
+### A third-level heading
+
+Long arguments usually live here.
+
+## Emphasis and code
+
+| Written as | Rendered as |
+| --- | --- |
+| `_text_` | emphasis |
+| `*text*` | strong |
+| `` `code` `` | monospace on a quiet fill |
+| `[label](url)` | a link |
+| `[label][ref]` | a reference link |
+
+Inline code such as `zest build` sits on the same fill, so it never competes with the body text. A verbatim span keeps its spaces: `` `a  b` ``. Fenced blocks keep their whitespace and scroll sideways on a narrow screen:
+
+```fsharp
+let posts =
+    sitePages ()
+    |> Array.filter (fun p -> p.date <> "")
+    |> Array.sortByDescending (fun p -> p.date)
+```
+
+[ref]: https://djot.net
+
+## Quotations and lists
+
+A quotation is set apart with a rule on the left:
+
+> Everything should be made as simple as possible, but not simpler.
+
+Ordered lists are for genuine sequence:
+
+1. create a file under `content/posts/`
+2. give it a `title`, a `date`, some `tags` and a `category`
+3. run `zest build`
+
+Unordered lists for the remainder:
+
+- front matter is TOML between `+++` fences
+- layouts are `.zeta`, `.njk`, `.zest.fsx` or `.html`
+- styles are Zess, compiled to plain CSS
+
+A task list records what is done:
+
+- [x] write the post
+- [ ] publish it
+
+## Definition lists, notes and maths
+
+Djot can pair a term with its explanation:
+
+: Djot
+
+  A light markup format with attributes and footnotes.
+
+: Zess
+
+  A CSS superset compiled by Zest.
+
+Footnotes keep asides out of the flow.[^aside]
+
+[^aside]: The note is collected at the end of the document, with a backlink.
+
+Display maths is written with a dollar sign and a verbatim span:
+
+$$`E = mc^2`
+
+## Attributes and raw HTML
+
+Attributes attach to the preceding word or to a bracketed span: [the important phrase]{.mark} carries a class, and the renderer writes it as a `span`.
+
+``` =html
+<aside class="note">
+  Raw HTML blocks pass through untouched when the format is <code>html</code>.
+</aside>
+```

@@ -9,6 +9,9 @@
          on any third-party package: the compiler is self-contained. -->
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Version>$(ZestZessVersion)</Version>
+    <AssemblyVersion>$(ZestZessVersion).0</AssemblyVersion>
+    <FileVersion>$(ZestZessVersion).0</FileVersion>
     <PackageId>Zest.Zess</PackageId>
     <PackageDescription>Zess — a CSS superset with nesting, variables, math expressions, colour functions, mixins and control flow, compiled to standard CSS.</PackageDescription>
     <Description>Zess — a CSS superset with nesting, variables, math expressions, colour functions, mixins and control flow, compiled to standard CSS.</Description>

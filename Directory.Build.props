@@ -29,14 +29,27 @@
          and invoke via: zest <command>
          Lowercase PackageId matches the .NET tool naming convention
          (cf. dotnet-ef, powershell, dotnet-outdated). -->
-    <!-- Version: single source of truth is .config/zest/meta.toml, the same
+    <!-- CLI version: single source of truth is .config/meta.toml, the same
          file embedded as the zest.meta.toml manifest resource and printed in
          the CLI help banner. Bump the version there, never here. -->
-    <ZestVersionFile>$(MSBuildThisFileDirectory).config/zest/meta.toml</ZestVersionFile>
+    <ZestVersionFile>$(MSBuildThisFileDirectory).config/meta.toml</ZestVersionFile>
     <ZestVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ZestVersionFile)')), '(?m)^\s*version\s*=\s*&quot;([^&quot;]+)&quot;').Groups[1].Value)</ZestVersion>
     <Version>$(ZestVersion)</Version>
     <AssemblyVersion>$(ZestVersion).0</AssemblyVersion>
     <FileVersion>$(ZestVersion).0</FileVersion>
+
+    <!-- Stack version is read from .config/meta.toml above; the three
+         standalone component packages are versioned independently in
+         .config/packages.toml. A missing key falls back to the stack
+         version so a new package never silently gets an empty Version. -->
+    <ZestPackagesFile>$(MSBuildThisFileDirectory).config/packages.toml</ZestPackagesFile>
+    <ZestPackagesText>$([System.IO.File]::ReadAllText('$(ZestPackagesFile)'))</ZestPackagesText>
+    <ZestDjotVersion>$([System.Text.RegularExpressions.Regex]::Match($(ZestPackagesText), '(?m)^\s*djot\s*=\s*&quot;([^&quot;]+)&quot;').Groups[1].Value)</ZestDjotVersion>
+    <ZestDjotVersion Condition="'$(ZestDjotVersion)' == ''">$(ZestVersion)</ZestDjotVersion>
+    <ZestZessVersion>$([System.Text.RegularExpressions.Regex]::Match($(ZestPackagesText), '(?m)^\s*zess\s*=\s*&quot;([^&quot;]+)&quot;').Groups[1].Value)</ZestZessVersion>
+    <ZestZessVersion Condition="'$(ZestZessVersion)' == ''">$(ZestVersion)</ZestZessVersion>
+    <ZestZetaVersion>$([System.Text.RegularExpressions.Regex]::Match($(ZestPackagesText), '(?m)^\s*zeta\s*=\s*&quot;([^&quot;]+)&quot;').Groups[1].Value)</ZestZetaVersion>
+    <ZestZetaVersion Condition="'$(ZestZetaVersion)' == ''">$(ZestVersion)</ZestZetaVersion>
     <Authors>Zest Contributors</Authors>
     <Company>Zest SSG</Company>
     <Copyright>Apache 2.0 License</Copyright>

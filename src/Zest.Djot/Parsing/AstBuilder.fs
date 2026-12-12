@@ -188,8 +188,12 @@ module internal AstBuilder =
                 if containers.Count > 0 then
                     let tip = containers.[containers.Count - 1]
                     if tip.Tag = "list" && child.Tag <> "list_item" && child.Tag <> "definition_list_item" then
+                        // Close the list first, then continue with the original
+                        // child against the parent. The reference implementation
+                        // closes the list and falls through to the same add.
                         containers.RemoveAt(containers.Count - 1)
                         add containers tip
+                        add containers child
                     else
                         if child.Tag = "list" then
                             if not (isNull child.PosStart) && child.Children.Count > 0 then

@@ -212,7 +212,7 @@ internal static class CliParser
     }
 
     // ── Command-specific help pages ────────────────────────
-    // Copy for every page lives in .config/zest/help.toml under a table named
+    // Copy for every page lives in .config/help.toml under a table named
     // after the command, so the CLI has exactly one place to edit help text.
 
     /// <summary>Print the help page of a command, read from help.toml.</summary>

@@ -5,7 +5,7 @@ title = "第 12 章 开发、测试与排查"
 # 第 12 章 开发、测试与排查
 
 **受众**：要给 Zest 提 PR、加过滤器/命令/Zess 模块的人，以及要在现场定位构建失败的人。
-**代码**：`zest.sln`、`Directory.Build.props`、`.config/zest/meta.toml`、`.github/workflows/build.yml`、`tests/**`、`tests_external/**`。
+**代码**：`zest.sln`、`Directory.Build.props`、`.config/meta.toml`、`.github/workflows/build.yml`、`tests/**`、`tests_external/**`。
 
 ---
 
@@ -13,12 +13,18 @@ title = "第 12 章 开发、测试与排查"
 
 | 项目 | 角色 | 目标框架 |
 | --- | --- | --- |
-| `src/Zest.Compiler` | 引擎（F#）：Model / Zess / Zeta / Rendering / Execution / Build | `net10.0` |
+| `src/Zest.Compiler` | 引擎（F#）：Model / Templating / Rendering / Execution / Build | `net10.0` |
 | `src/Zest.Markup` | 作者 DSL（F#），引用 Compiler | `net10.0` |
 | `src/Zest.Cli` | 命令行 + Starter 模板（C#） | `net10.0` |
+| `src/Zest.Djot` | Djot 解析器/渲染器，独立 NuGet 包 | `net10.0` |
+| `src/Zest.Zess` | Zess CSS 编译器，独立 NuGet 包 | `net10.0` |
+| `src/Zest.Zeta` | Zeta 模板引擎，独立 NuGet 包 | `net10.0` |
 | `tests/Zest.Compiler.Tests` | 引擎单元/集成测试（含覆盖率采集） | `net10.0` |
 | `tests/Zest.Markup.Tests` | DSL 单元测试 | `net10.0` |
 | `tests/Zest.Cli.Tests` | CLI 选项与配置解析测试 | `net10.0` |
+| `tests/Zest.Djot.Tests` | Djot 参考语料与适配器测试 | `net10.0` |
+| `tests/Zest.Zess.Tests` | Zess 语言、颜色与批量编译测试 | `net10.0` |
+| `tests/Zest.Zeta.Tests` | 模板引擎行为测试 | `net10.0` |
 | `tests/Shared` | `TestSupport.fs` / `CompilerSupport.fs`，被各测试项目通过 `Compile Include` 链接 | — |
 | `tests_external/Zest.Cli.IntegrationTests` | **真实进程**端到端测试 | `net10.0` |
 
@@ -27,9 +33,9 @@ title = "第 12 章 开发、测试与排查"
 - `TargetFramework = net10.0`、`LangVersion = latest`、`AnalysisLevel = latest-recommended`、`EnforceCodeStyleInBuild = true`；
 - `Deterministic = true`，`ContinuousIntegrationBuild` 仅在 `GITHUB_ACTIONS=true` 时开启；
 - **默认不产符号、不产 XML 文档**（`DebugType = none`、`DebugSymbols = false`）—— 需要覆盖率时必须显式 `-p:DebugType=portable`（CI 的 test job 就这么做）；
-- `IsPackable = false`：库项目不单独发 NuGet，全部随 `zest` 工具包发布；
+- `IsPackable = false` 是默认值：Compiler/Markup 随 `zest` 工具包发布；`Zest.Djot`、`Zest.Zess`、`Zest.Zeta` 显式开启并各自发布；
 - F# 项目额外 `NoWarn = 0025;0026;0064;3218`，并固定 `FSharpCoreImplicitPackageVersion = 10.1.204`；
-- `Version` **从 `.config/zest/meta.toml` 用正则读出**（`:35-39`，当前 `1.0.1`，同时派生 `AssemblyVersion = 1.0.1.0`），所以**版本只改那一处**。
+- CLI 版本从 `.config/meta.toml` 读出，组件包版本从 `.config/packages.toml` 读出（`ZestDjotVersion` / `ZestZessVersion` / `ZestZetaVersion`）。项目文件不再硬编码版本号。
 
 ---
 
@@ -40,6 +46,9 @@ dotnet restore zest.sln
 dotnet build zest.sln -c Release
 dotnet test tests/Zest.Compiler.Tests/Zest.Compiler.Tests.fsproj
 dotnet test tests/Zest.Markup.Tests/Zest.Markup.Tests.fsproj
+dotnet test tests/Zest.Djot.Tests/Zest.Djot.Tests.fsproj
+dotnet test tests/Zest.Zess.Tests/Zest.Zess.Tests.fsproj
+dotnet test tests/Zest.Zeta.Tests/Zest.Zeta.Tests.fsproj
 dotnet test tests_external/Zest.Cli.IntegrationTests/Zest.Cli.IntegrationTests.fsproj
 dotnet test zest.sln --filter "FullyQualifiedName~FsiSession"
 ```
@@ -156,7 +165,7 @@ dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -r win-x64 --self-contain
 
 1. **集成测试要真实可执行文件**：只跑 `tests/` 不够，`tests_external` 覆盖了 FSI 与文件系统交互，是回归防线。
 2. **覆盖率门禁 80%**：新增分支没有测试会直接卡 CI。
-3. **版本只在 `meta.toml`**：改 csproj 里的 `Version` 会被 `Directory.Build.props` 覆盖（或反被覆盖），始终以 `meta.toml` 为准。
+3. **版本只在 `.config/`**：CLI 版本写 `meta.toml`，组件包版本写 `packages.toml`；不要在项目文件里写死 `Version`。`Directory.Build.props` 会把它们映射为全局属性。
 4. **Starter 与 csproj 必须同步**：模板文件的增删都要动嵌入清单。
 5. **`--no-incremental` 只影响本次**：它不改配置、不删缓存文件；要做干净发布请用 `zest clean` + `build`。
 6. **测试里用 `Zess.clearCaches()`**：三层缓存是进程级的，跨用例会互相污染。

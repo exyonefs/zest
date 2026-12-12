@@ -17,7 +17,7 @@ title = "第 10 章 写作指南：页面、布局、分页与 hook"
 | 路径 | 角色 | 是否发布 |
 | --- | --- | --- |
 | `_config.toml` | 站点配置，`[site]` / `[pagination]` | 否 |
-| `content/**` | 内容源：`.md` / `.zeta` / `.zest.fsx` | 否 |
+| `content/**` | 内容源：`.md` / `.djot` / `.zeta` / `.zest.fsx` | 否 |
 | `_layouts/*.zeta` | 页面框架，可 `extends` 另一个布局 | 否 |
 | `_includes/*.zeta` | 叶子组件，被布局或页面 `include` | 否 |
 | `_data/**`（可选） | 全局数据，`GlobalData.loadGlobalData` 读入 | 否 |
@@ -27,7 +27,7 @@ title = "第 10 章 写作指南：页面、布局、分页与 hook"
 
 `content/` 的名字可配（`ContentDir` 为空表示自动：有 `content/` 就用它，否则用项目根，`SiteConfig.fs:82-84`）。
 
-Starter 的产物（`content/posts/2026-08-02-welcome-to-zest.md:16-30` 的实测清单）：
+Starter 的产物（`content/posts/2026-08-02-welcome-to-zest.djot:16-30` 的实测清单）：
 
 ```
 index.html                 首页，每页 5 篇
@@ -51,6 +51,7 @@ posts/<slug>/index.html
 | 格式 | 何时用 | 正文处理 |
 | --- | --- | --- |
 | `.md` | 文章、说明页 —— 90% 的页面 | Markdig → HTML |
+| `.djot` | 需要 Djot 语法（属性、脚注、span、div）的文章 | Zest.Djot → HTML |
 | `.zeta` | 需要模板逻辑（循环/条件/include）但不想写 F# | Zeta 引擎渲染 |
 | `.zest.fsx` | 需要真数据运算（分组、排序、拼 XML） | FSI 求值，stdout 即正文 |
 
@@ -60,7 +61,7 @@ posts/<slug>/index.html
 
 ## 10.3 front matter：`+++` 与 `// @`
 
-Markdown / Zeta 页面用 **TOML front matter**，分隔符是 `+++`（不是 `---`）：
+Markdown / Djot / Zeta 页面用 **TOML front matter**，分隔符是 `+++`（不是 `---`）：
 
 ```toml
 +++
@@ -72,7 +73,7 @@ tags = ["zest", "writing"]
 categories = ["writing"]
 +++
 ```
-（`content/posts/2026-08-02-welcome-to-zest.md:1-8`）
+（`content/posts/2026-08-02-welcome-to-zest.djot:1-8`）
 
 F# 页面用 `// @key value` 注解，写在文件顶部：
 
@@ -308,7 +309,7 @@ let width-content = 40rem
 
 | 任务 | 做法 | 涉及位置 |
 | --- | --- | --- |
-| 发一篇新文章 | 在 `content/posts/` 新建 `YYYY-MM-DD-slug.md`，写 `+++` front matter（`title`/`date`/`tags`） | `welcome-to-zest.md:1-8` |
+| 发一篇新文章 | 在 `content/posts/` 新建 `YYYY-MM-DD-slug.md` 或 `.djot`，写 `+++` front matter（`title`/`date`/`tags`） | `welcome-to-zest.djot:1-8` |
 | 改首页每页条数 | 改 `// @paginate 5` **和** `[pagination] per_page` | `index.zest.fsx:1`、`_config.toml:16` |
 | 换首页布局 | 改 `// @layout <name>`，文件放 `_layouts/<name>.zeta` | `default.zeta:8` |
 | 加一个公共组件 | 新增 `_includes/xxx.zeta`，在布局里 `{% include "xxx.zeta" %}` | `shell.zeta:43` |

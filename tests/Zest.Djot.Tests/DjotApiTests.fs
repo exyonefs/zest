@@ -46,3 +46,9 @@ let ``adapter renders and reports format`` () =
     let result = renderer.Render "plain"
     Assert.Equal("<p>plain</p>\n", result.Html)
     Assert.Empty result.Warnings
+
+[<Fact>]
+let ``block after a definition list is kept`` () =
+    let html = Djot.toHtml ": term\n\n  definition\n\nAfter the list.\n"
+    Assert.Contains("<dl>", html)
+    Assert.Contains("<p>After the list.</p>", html)

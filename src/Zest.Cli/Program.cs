@@ -9,7 +9,7 @@ using Zest.Cli.Runtime;
 // CLI entry point and command dispatcher. The first argument selects the
 // controller; the remaining arguments pass through unmodified so each
 // controller owns its own option parsing. All help copy lives in
-// .config/zest/help.toml so there is one place to edit it.
+// .config/help.toml so there is one place to edit it.
 namespace Zest.Cli;
 
 public static class Program

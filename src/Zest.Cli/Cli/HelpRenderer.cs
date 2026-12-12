@@ -8,7 +8,7 @@ namespace Zest.Cli;
 
 /// <summary>
 /// Reads CLI metadata (branding, version, and the help footer) from the
-/// bundled <c>.config/zest/</c> resources and provides static access to it.
+/// bundled <c>.config/</c> resources and provides static access to it.
 /// The configuration is split by concern — <c>meta.toml</c> carries identity
 /// and branding, <c>help.toml</c> carries user-facing copy — and the two are
 /// merged into one table at load time.
@@ -19,7 +19,7 @@ namespace Zest.Cli;
 ///   <item><c>zest.meta.toml</c> and <c>zest.help.toml</c> embedded as manifest
 ///     resources (used by the installed <c>dotnet tool</c> — works with no file
 ///     on disk).</item>
-///   <item>The same two files under <c>.config/zest/</c>, found by walking up to
+///   <item>The same two files under <c>.config/</c>, found by walking up to
 ///     the repository root (local dev).</item>
 ///   <item>Hard-coded minimal defaults (last resort).</item>
 /// </list>
@@ -32,7 +32,7 @@ internal static class HelpRenderer
     /// Manifest resource names produced by the EmbeddedResource items in the csproj.
     private static readonly string[] ResourceNames = { "zest.meta.toml", "zest.help.toml" };
 
-    /// File names looked up under <c>.config/zest/</c> when no resource is embedded.
+    /// File names looked up under <c>.config/</c> when no resource is embedded.
     private static readonly string[] FileNames = { "meta.toml", "help.toml" };
 
     private static readonly Lazy<TomlTable> _config = new(() => LoadConfig());
@@ -127,13 +127,13 @@ internal static class HelpRenderer
     // ── Path resolution (dev fallback) ─────────────────────
 
     /// <summary>
-    /// Locate <c>.config/zest</c>: next to the executable first, then by
+    /// Locate <c>.config</c>: next to the executable first, then by
     /// walking up towards the repository root. Returns null when absent.
     /// </summary>
     private static string? ResolveConfigDirectory()
     {
         var exeDir = AppContext.BaseDirectory;
-        var local = Path.Combine(exeDir, ".config", "zest");
+        var local = Path.Combine(exeDir, ".config");
         if (Directory.Exists(local))
             return local;
 
@@ -143,7 +143,7 @@ internal static class HelpRenderer
         for (var i = 0; i < 8; i++)
         {
             dir = Path.GetFullPath(Path.Combine(dir, ".."));
-            var candidate = Path.Combine(dir, ".config", "zest");
+            var candidate = Path.Combine(dir, ".config");
             if (Directory.Exists(candidate))
                 return candidate;
             // Stop at the drive root to avoid infinite loops.

@@ -41,23 +41,27 @@ jobs:
         #   dotnet tool install -g zest
         run: dotnet pack src/Zest.Cli/Zest.Cli.csproj -c Release --no-build -o ./nupkg
 
-      - name: Pack library packages
-        # Djot, Zess and Zeta are standalone library packages, packed and
-        # uploaded alongside the CLI tool.
+      - name: Pack component libraries
+        # Djot, Zess and Zeta are component packages: they go to NuGet only
+        # and deliberately stay out of the GitHub Release. They are packed
+        # into a separate directory so the release artifact pattern cannot
+        # pick them up.
         run: |
-          dotnet pack src/Zest.Djot/Zest.Djot.fsproj -c Release --no-build -o ./nupkg
-          dotnet pack src/Zest.Zess/Zest.Zess.fsproj -c Release --no-build -o ./nupkg
-          dotnet pack src/Zest.Zeta/Zest.Zeta.fsproj -c Release --no-build -o ./nupkg
+          mkdir -p ./nupkg-libs
+          dotnet pack src/Zest.Djot/Zest.Djot.fsproj -c Release --no-build -o ./nupkg-libs
+          dotnet pack src/Zest.Zess/Zest.Zess.fsproj -c Release --no-build -o ./nupkg-libs
+          dotnet pack src/Zest.Zeta/Zest.Zeta.fsproj -c Release --no-build -o ./nupkg-libs
 
       - name: Verify package metadata
         run: |
-          echo "=== Produced .nupkg ==="
+          echo "=== CLI package ==="
           ls -la ./nupkg/*.nupkg
-          echo "=== zest nuspec metadata ==="
           unzip -p ./nupkg/zest.*.nupkg zest.nuspec
+          echo "=== Component packages ==="
+          ls -la ./nupkg-libs/*.nupkg
           for package in Zest.Djot Zest.Zess Zest.Zeta; do
             echo "=== $package nuspec metadata ==="
-            unzip -p ./nupkg/$package.*.nupkg $package.nuspec
+            unzip -p ./nupkg-libs/$package.*.nupkg $package.nuspec
           done
 
       - name: NuGet login (OIDC → temp API key)
@@ -76,22 +80,33 @@ jobs:
           NUGET_USER: ${{ secrets.NUGET_USER }}
         run: dotnet nuget push ./nupkg/zest.*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-      - name: Publish library packages to NuGet.org
-        # Same tag/secret gate as the CLI package; --skip-duplicate keeps a
-        # release that does not bump a package version from failing.
+      - name: Publish component packages to NuGet.org
+        # Same OIDC login / API key as the CLI package. Component packages are
+        # NuGet-only: they are intentionally not attached to the GitHub Release.
+        # --skip-duplicate keeps a release that does not bump a component
+        # version from failing.
         if: startsWith(github.ref, 'refs/tags/v') && env.NUGET_USER != ''
         env:
           NUGET_USER: ${{ secrets.NUGET_USER }}
         run: |
-          for package in ./nupkg/Zest.Djot.*.nupkg ./nupkg/Zest.Zess.*.nupkg ./nupkg/Zest.Zeta.*.nupkg; do
+          for package in ./nupkg-libs/Zest.Djot.*.nupkg ./nupkg-libs/Zest.Zess.*.nupkg ./nupkg-libs/Zest.Zeta.*.nupkg; do
             dotnet nuget push "$package" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
 
-      - name: Upload nupkg artifact
+      - name: Upload CLI nupkg artifact
         uses: actions/upload-artifact@v4
         with:
           name: zest-nupkg
           path: ./nupkg/*.nupkg
+          retention-days: 30
+
+      - name: Upload component nupkg artifact
+        # Artifact name does not match the release download pattern `zest-*`,
+        # so these packages stay out of the GitHub Release by construction.
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuget-component-packages
+          path: ./nupkg-libs/*.nupkg
           retention-days: 30
 
   # ── Build zest CLI binary for each platform ─────────────

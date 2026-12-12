@@ -4,11 +4,12 @@
 # Zest.App.CommandLine.HelpRenderer. During local development the
 # renderer falls back to this file on disk.
 #
-# This file is the single source of truth for the version: Directory.Build.props
-# reads <Version>/<AssemblyVersion>/<FileVersion> from here, and the help banner
-# prints whichever version this file declares.
+# This file is the single source of truth for the CLI version:
+# Directory.Build.props reads <Version>/<AssemblyVersion>/<FileVersion>
+# from here, and the help banner prints whichever version it declares.
+# The standalone component packages are versioned in packages.toml.
 
 [meta]
 version    = "1.0.1"
 header     = "Zest v{0} — Extremely Static-site Toolkit"
-ecosystem  = "Ecosystem: .zest.fsx + .zeta + .zess"
+ecosystem  = "Ecosystem: .zest.fsx + .zeta + .zess + .djot"

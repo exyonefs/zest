@@ -12,9 +12,9 @@
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Zest.Djot</PackageId>
-    <Version>0.2.1</Version>
-    <AssemblyVersion>0.2.1.0</AssemblyVersion>
-    <FileVersion>0.2.1.0</FileVersion>
+    <Version>$(ZestDjotVersion)</Version>
+    <AssemblyVersion>$(ZestDjotVersion).0</AssemblyVersion>
+    <FileVersion>$(ZestDjotVersion).0</FileVersion>
     <PackageDescription>Djot markup for .NET — a faithful F# port of the reference djot.lua parser and HTML renderer, with a small adapter contract for static-site pipelines.</PackageDescription>
     <Description>Djot markup for .NET — a faithful F# port of the reference djot.lua parser and HTML renderer, with a small adapter contract for static-site pipelines.</Description>
     <PackageTags>djot;markup;parser;renderer;html;fsharp;static-site;zest</PackageTags>

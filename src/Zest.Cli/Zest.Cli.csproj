@@ -51,17 +51,17 @@
     <ProjectReference Include="..\Zest.Zeta\Zest.Zeta.fsproj" />
   </ItemGroup>
 
-  <!-- CLI branding and help text live in .config/zest/, split by concern:
+  <!-- CLI branding and help text live in .config/, split by concern:
        meta.toml (name, version, tagline) and help.toml (help copy). Both are
        embedded as resources so the tool works immediately after
        `dotnet tool install` without needing to locate them on disk.
        HelpRenderer merges them and falls back to the files on disk during
        local development. -->
   <ItemGroup>
-    <EmbeddedResource Include="..\..\.config\zest\meta.toml">
+    <EmbeddedResource Include="..\..\.config\meta.toml">
       <LogicalName>zest.meta.toml</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\.config\zest\help.toml">
+    <EmbeddedResource Include="..\..\.config\help.toml">
       <LogicalName>zest.help.toml</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
@@ -102,8 +102,9 @@
     <EmbeddedResource Include="Starter\content\posts\2026-04-19-the-measure-of-a-page.md" LogicalName="Zest.Cli.Starter.content\posts\2026-04-19-the-measure-of-a-page.md" />
     <EmbeddedResource Include="Starter\content\posts\2026-05-24-when-a-blog-outgrows-its-index.md" LogicalName="Zest.Cli.Starter.content\posts\2026-05-24-when-a-blog-outgrows-its-index.md" />
     <EmbeddedResource Include="Starter\content\posts\2026-06-30-static-by-design.md" LogicalName="Zest.Cli.Starter.content\posts\2026-06-30-static-by-design.md" />
-    <EmbeddedResource Include="Starter\content\posts\2026-07-21-writing-in-markdown.md" LogicalName="Zest.Cli.Starter.content\posts\2026-07-21-writing-in-markdown.md" />
-    <EmbeddedResource Include="Starter\content\posts\2026-08-02-welcome-to-zest.md" LogicalName="Zest.Cli.Starter.content\posts\2026-08-02-welcome-to-zest.md" />
+    <EmbeddedResource Include="Starter\content\posts\2026-07-21-writing-in-djot.djot" LogicalName="Zest.Cli.Starter.content\posts\2026-07-21-writing-in-djot.djot" />
+    <EmbeddedResource Include="Starter\content\posts\2026-08-02-welcome-to-zest.djot" LogicalName="Zest.Cli.Starter.content\posts\2026-08-02-welcome-to-zest.djot" />
+    <EmbeddedResource Include="Starter\content\posts\2026-12-12-djot-syntax.djot" LogicalName="Zest.Cli.Starter.content\posts\2026-12-12-djot-syntax.djot" />
   </ItemGroup>
 
   <!-- Package icon + README at the nupkg root (NuGet metadata convention). -->

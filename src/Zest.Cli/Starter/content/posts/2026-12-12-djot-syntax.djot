@@ -1,0 +1,106 @@
++++
+title = "Djot syntax in Zest"
+layout = "post"
+date = 2026-12-12
+description = "A tour of the Djot constructs a Zest post can use: attributes, footnotes, tables, fenced divs, task lists, maths and smart punctuation."
+tags = ["djot", "writing"]
+categories = ["writing"]
++++
+
+Djot is a light markup format designed as a cleaner successor to Markdown. Zest renders `.djot` files with the same front matter, layouts and URL rules as `.md` files, so a post can switch format without changing anything around it. What follows is a tour of the syntax, not a complete specification — the [Djot manual](https://djot.net) is the reference.
+
+## Blocks
+
+Headings, paragraphs and quotations behave as expected:
+
+## A second-level heading
+
+### A third-level heading
+
+> A quotation keeps its own block, separated by a rule.
+
+Bullet, ordered and task lists share the usual markers:
+
+- an unordered item
+- another item
+
+1. a first step
+2. a second step
+
+- [x] a finished task
+- [ ] a task still open
+
+A definition list pairs a term with its explanation:
+
+: Djot
+
+  A light markup format with attributes, footnotes and fenced divs.
+
+: Zess
+
+  The CSS superset Zest compiles to plain CSS.
+
+Tables use pipes, and a line beginning with `^` becomes the caption:
+
+| Construct | Markup |
+| --- | --- |
+| Emphasis | `_text_` |
+| Strong | `*text*` |
+| Verbatim | `` `code` `` |
+
+^ Inline constructs at a glance.
+
+A fenced div groups blocks under one class:
+
+::: note
+The `note` class comes from the fence. Any block can live inside it, including the paragraph you are reading and the list below.
+
+- fenced
+- grouped
+- styled by the site
+:::
+
+A thematic break separates sections:
+
+* * *
+
+Fenced code keeps its whitespace and carries the language class:
+
+```fsharp
+let page = contentPage "posts/hello.djot"
+printfn "%s" page.Title
+```
+
+## Inline constructs
+
+Emphasis uses `_underscores_` and strong text uses `*asterisks*`. Verbatim spans use backticks, and inserting, deleting or marking text uses braced delimiters: {+inserted+}, {-deleted-} and {=marked=}. Superscript and subscript are written `x^2^` and `H~2~O`.
+
+Links can be inline ([the Djot manual](https://djot.net)), reference-style ([the manual][manual]), or automatic (<https://djot.net>). A bracketed span takes attributes directly: [an attributed span]{#notice .tag key="value"}.
+
+[manual]: https://djot.net
+
+Footnotes keep an aside out of the flow.[^why]
+
+[^why]: The note is numbered in reading order and collected at the end of the document, with a backlink to its reference.
+
+Smart punctuation is converted as the document renders: "double quotes", 'single quotes', an en dash --, an em dash ---, and an ellipsis...
+
+## Attributes and maths
+
+A block attribute on its own line applies to the block that follows:
+
+{#syntax-example .lead}
+This paragraph carries an identifier and a class without any wrapper markup.
+
+Maths is written as a verbatim span prefixed with `$` for inline maths or `$$` for display maths:
+
+```text
+$`E = mc^2`
+$$`\int_0^1 x^2 \, dx`
+```
+
+Raw HTML is opt-in. An inline raw span is written `` `<span class="mark">raw</span>`{=html} `` and a raw block uses a fence with `=html` as its language.
+
+## Where to go next
+
+The [writing reference](/posts/2026-07-21-writing-in-djot/) covers the everyday palette, and the [Djot manual](https://djot.net) documents the complete grammar. In Zest, the only thing that changes between a Markdown post and a Djot post is the file extension.

@@ -89,7 +89,7 @@ title = "手册说明"
 | 主题 | 仓库根 `README.md` 的说法 | 代码实际行为 | 证据 |
 | --- | --- | --- | --- |
 | 变量赋值标签 | `{% assign %}` | 只实现 `{% set %}`；`assign` 无对应分支 | `Zeta/Renderer.fs` 的标签分派表、`Tokens.fs` |
-| 帮助文案来源 | — | 全部文案在 `.config/zest/help.toml` 内嵌资源中，`Program.cs` 不再硬编码 | `.config/zest/help.toml:1`、`Zest.Cli/Zest.Cli.csproj` |
+| 帮助文案来源 | — | 全部文案在 `.config/help.toml` 内嵌资源中，`Program.cs` 不再硬编码 | `.config/help.toml:1`、`Zest.Cli/Zest.Cli.csproj` |
 | HTML 美化/压缩 | 未提阶段 | 明确**不是**构建阶段，只能由 `_finalize.fsx` 的 `rewriteFiles`/`formatHtml`/`minifyHtml` 完成 | `Build/BuildRunner.fs:260-265` |
 | ~~`Rendering.Partials` / `Shortcodes` / `PageData` / `PagedResult`~~ | 未提 | **已删除**：与 `PageStore.includePartial`、Zeta `include`、`Collections.paginate`、`Context` 重复且无人调用 | 文件与测试一并移除 |
 | `page { }` 计算表达式 | 未提 | 37 个 `[<CustomOperation>]`（`MatchBuilder` 另有 1 个）。前导代码以 `let page = Zest.Compiler.Rendering.PageBuilder()` 暴露，**站点脚本可用**，隐式 yield 的字符串按 HTML 原样输出 | `FsiRunner.fs:114/280`、`Rendering/PageBuilder.fs:15-66` |

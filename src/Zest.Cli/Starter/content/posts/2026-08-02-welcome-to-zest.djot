@@ -29,7 +29,7 @@ robots.txt                  for crawlers
 posts/                      one directory per post
 ```
 
-Posts live in `content/posts/` as Markdown. The file name decides the URL, and the front matter decides the metadata:
+Posts live in `content/posts/` as Markdown or Djot. The file name decides the URL, and the front matter decides the metadata:
 
 | Key | Meaning |
 | --- | --- |
@@ -44,10 +44,14 @@ A `permalink` is not needed: only the pages whose URLs are fixed by the format i
 
 ## Publishing a post
 
-Create `content/posts/2026-10-17-hello.md`, give it a title, a date and some tags, write it, and run `zest build`. The home listing, the pager, the archive, the tag and category pages, both feeds and the sitemap regenerate from the front matter — there is nothing else to update.
+Create `content/posts/2026-10-17-hello.djot`, give it a title, a date and some tags, write it, and run `zest build`. The home listing, the pager, the archive, the tag and category pages, both feeds and the sitemap regenerate from the front matter — there is nothing else to update.
 
-Deployment is a copy: `_site/` is plain static files, so any web server, object store or static host will serve it. Git is the backup; a push to a host that builds from source is the publish.
+Deployment is a copy: `_site/` is plain static files, so any web server, object store or static host will serve it. Git is the backup; a push to a host that builds from source is the publish.[^deploy]
+
+[^deploy]: Uploading `_site/` is the whole deployment. There is no runtime to configure and nothing to keep warm.
 
 ## What is deliberately missing
 
 There is no comment system, no search box and no admin screen. Comments can be an email link, search can be the browser's own find, and everything else can be added later if the site ever needs it. What ships here is a complete blog and nothing more.
+
+The Djot syntax itself is covered in [a separate reference](/posts/2026-12-12-djot-syntax/).

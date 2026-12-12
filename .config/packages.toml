@@ -1,0 +1,13 @@
+# ─── Component package versions ───────────────────────────────
+# Single source of truth for the standalone NuGet libraries. The CLI
+# version lives in meta.toml (it is also printed in `zest --help`);
+# everything else that is packed is versioned here.
+#
+# Directory.Build.props reads these values with MSBuild property
+# functions and exposes them as ZestDjotVersion / ZestZessVersion /
+# ZestZetaVersion. Each package project maps them onto Version,
+# AssemblyVersion and FileVersion.
+
+djot = "0.2.1"
+zess = "1.0.1"
+zeta = "1.0.1"

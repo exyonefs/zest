@@ -40,7 +40,7 @@ content/  →  _layouts/  →  _includes/
 │   ├── category.zeta         #   /categories/<term>/
 │   └── categories.zeta       #   /categories/
 ├── assets/css/style.zess     # the stylesheet the pages link, in one file
-└── content/                  # pages (.md, .zest.fsx)
+└── content/                  # pages (.md, .djot, .zest.fsx)
     ├── index.zest.fsx        # the home listing, five posts per window
     ├── about.md              # → /about/
     ├── archive.zest.fsx      # → /archive/, every post by year
@@ -49,7 +49,7 @@ content/  →  _layouts/  →  _includes/
     ├── atom.zest.fsx         # → /atom.xml (Atom 1.0)
     ├── robots.zest.fsx       # → /robots.txt
     ├── sitemap.zest.fsx      # → /sitemap.xml
-    └── posts/                # one Markdown file per post
+    └── posts/                # one Markdown or Djot file per post
 ```
 
 `_config.toml`, `_prebuild.fsx` and `_finalize.fsx` are the only three special
@@ -104,7 +104,7 @@ Tokens are named for purpose, not appearance: `color-bg`, `color-text`,
 
 ## Writing a post
 
-Create `content/posts/2026-10-17-hello.md`:
+Create `content/posts/2026-10-17-hello.djot`:
 
 ```toml
 +++
@@ -116,7 +116,7 @@ tags = ["hello", "writing"]
 categories = ["writing"]
 +++
 
-The body is Markdown. Raw HTML passes through untouched.
+The body is Markdown or Djot. Raw HTML is opt-in: a Djot raw span or raw block marked `=html` passes through untouched.
 ```
 
 That is the whole workflow. The home listing, the pager, the archive, the tag

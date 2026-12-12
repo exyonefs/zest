@@ -16,10 +16,10 @@ Email is the only channel, and it is enough: [hello@example.com](mailto:hello@ex
 
 ## How this site is built
 
-Posts are Markdown files under `content/posts/`. The build reads them and writes plain HTML into `_site/`:
+Posts are Markdown or Djot files under `content/posts/`. The build reads them and writes plain HTML into `_site/`:
 
 ```text
-content/posts/2026-08-02-welcome-to-zest.md  →  _site/posts/2026-08-02-welcome-to-zest/index.html
+content/posts/2026-08-02-welcome-to-zest.djot  →  _site/posts/2026-08-02-welcome-to-zest/index.html
 ```
 
 The home listing is paginated five posts at a time; the archive groups every post by year, and each tag and category gets a page of its own. All of that, plus the feeds and the sitemap, is generated from the front matter at build time — a new post needs nothing but its own file. Publish by copying `_site/` to any static host, or by committing and pushing to one that builds from Git.

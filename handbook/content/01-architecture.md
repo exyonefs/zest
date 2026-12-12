@@ -11,60 +11,64 @@ title = "第 1 章 架构总览与模块拆分"
 
 ## 1.1 一句话定位
 
-Zest 是一个静态站点生成器：输入 `content/`（Markdown、`.zeta`、`.html`、`.zest.fsx`）+ `_layouts/` + `assets/`，输出纯静态的 `_site/`。它自身由 **3 个 F#/C# 项目**组成，CLI 是唯一入口。
+Zest 是一个静态站点生成器：输入 `content/`（Markdown、Djot、`.zeta`、`.html`、`.zest.fsx`）+ `_layouts/` + `assets/`，输出纯静态的 `_site/`。它由 **3 个应用项目**和 **3 个可独立发布的组件库**组成，CLI 是唯一入口。
 
-## 1.2 三个项目与依赖方向
+## 1.2 项目与依赖方向
 
 | 项目 | 语言/TFM | 角色 | 项目引用 |
 | --- | --- | --- | --- |
-| `src/Zest.Compiler` | F# / net10.0 | 全部编译逻辑：模型、Zess、Zeta、渲染、执行、构建 | 无（叶子） |
+| `src/Zest.Compiler` | F# / net10.0 | 构建管线、FSI 执行、页面模型、Zeta 宿主适配 | → `Zest.Djot`、`Zest.Zess`、`Zest.Zeta` |
 | `src/Zest.Markup` | F# / net10.0 | 面向作者的 DSL（元素、样式表、查询、SEO/Feeds） | → `Zest.Compiler` |
-| `src/Zest.Cli` | C# / net10.0，`PackAsTool` | 命令分发、配置加载、服务器、监听、日志、脚手架 | → `Zest.Compiler`、`Zest.Markup` |
+| `src/Zest.Cli` | C# / net10.0，`PackAsTool` | 命令分发、配置加载、服务器、监听、日志、脚手架 | → `Zest.Compiler`、`Zest.Markup`、`Zest.Zess`、`Zest.Zeta` |
+| `src/Zest.Djot` | F# / net10.0 | Djot 解析器、HTML/AST 渲染器、适配契约 | 无（独立包） |
+| `src/Zest.Zess` | F# / net10.0 | Zess CSS 编译器、缓存、目录批量编译 | 无（独立包） |
+| `src/Zest.Zeta` | F# / net10.0 | Zeta 模板引擎 | 无（独立包） |
 
-依赖方向严格单向：`Zest.Cli → Zest.Markup → Zest.Compiler`。
+依赖方向严格单向：`Zest.Cli → Zest.Markup / Zest.Compiler → Zest.Djot / Zest.Zess / Zest.Zeta`。三个组件库不得反向引用 `Zest.Compiler` 或 `Zest.Markup`。
 证据：`src/Zest.Markup/Zest.Markup.fsproj:45`、`src/Zest.Cli/Zest.Cli.csproj` 的 `<ProjectReference>`。
 
 > 注意方向：**Markup 引用 Compiler**（不是反过来）。`Zest.Markup` 需要 `Zest.Compiler` 的 `Markdown.toHtml` 来支撑 `md` 助手，见 `Zest.Markup.fsproj:40-45` 的注释。
 
-目标框架、版本号、包元数据统一由 `Directory.Build.props` 决定：
-- `TargetFramework=net10.0`（第 10 行）
-- 版本号唯一来源是 `.config/zest/meta.toml`，由 MSBuild 正则读出（第 35-39 行）——改版本只改那个文件。
-- `IsPackable=false`：Compiler/Markup 不打独立包，随 CLI 的 `zest` 工具包分发（第 61 行）。
+目标框架、包元数据统一由 `Directory.Build.props` 决定：
+- `TargetFramework=net10.0`；
+- CLI 版本来自 `.config/meta.toml`（同时用于帮助横幅）；组件包版本来自 `.config/packages.toml`，由 MSBuild 正则读出并映射为 `ZestDjotVersion` / `ZestZessVersion` / `ZestZetaVersion`；
+- `IsPackable=false` 是默认值：Compiler/Markup 随 CLI 的 `zest` 工具包分发；`Zest.Djot`、`Zest.Zess`、`Zest.Zeta` 显式设为 `true` 并各自发布到 NuGet。
 
 ## 1.3 编译顺序即依赖顺序
 
-F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` 列表就是官方模块 DAG。它被刻意切成 6 段（`Zest.Compiler.fsproj:15-110`）：
+F# 自上而下编译，因此 `Zest.Compiler.fsproj` 的 `<Compile Include>` 列表就是官方模块 DAG。它被刻意切成 8 段（`Zest.Compiler.fsproj`）：
 
 ```
 ① Primitives    SlugFormatter / TextMetrics / DateFormatter           （无依赖）
 ② Model         FileTypes / ContentPage / ContentMeta / BuildTypes /
                 SiteConfig / SitePaths / Slug / Diagnostics
 ③ Media         ImageProcessor                                        （ImageSharp）
-④ Zess          Ast → CoreParser → BuiltinFunctions → ColorPipeline →
-                MathEvaluator → Evaluator → BraceParser → IndentParser →
-                Parser → BuiltinStyles → UseResolver → Modules →
-                Cache → CssWriter → Engine
+④ Templating    ZetaHost（把 Zest.Zeta 接到布局/包含目录与站点上下文）
 ⑤ Build(early)  PermalinkRouter / FrontMatterParser / LocaleLoader
-⑥ Zeta          Tokens → Tokenizer → ExpressionCompiler → Evaluator →
-                BlockCollector → Renderer → Engine → EngineHost
-⑦ Rendering     Escape → Elements → Attributes → Modifiers → Components →
+⑥ Rendering     Escape → Elements → Attributes → Modifiers → Components →
                 HtmlWriter → Formatting → Markdown → Authoring →
                 PageBuilder → Pjax
-⑧ Execution     FsiSession → DslAssembly → ScriptHost → PrebuildScript →
+⑦ Execution     FsiSession → DslAssembly → ScriptHost → PrebuildScript →
                 FinalizeScript → PageStore → ZetaFilters →
                 FsiRunner → PageEvaluator
-⑨ Build(late)   BuildProgress → IncrementalCache → AtomicFile →
+⑧ Build(late)   BuildProgress → IncrementalCache → AtomicFile →
                 GlobalData → AssetWriter → LayoutChain → ArchiveSupport →
                 PagePipeline → TaxonomyGenerator → PaginationGenerator →
                 BuildRunner
 ```
 
-项目文件头注释写明了**两处刻意打破目录聚合**的原因（`Zest.Compiler.fsproj:8-13`）：
+项目文件头注释写明了**刻意打破目录聚合**的原因：
 
-- `Build` 被拆成 early / late：`PermalinkRouter`、`FrontMatterParser`、`LocaleLoader` 必须早于 Zeta；而管线与 `BuildRunner` 依赖 Zeta。
-- `Zeta` 的 `EngineHost` 早于 `Rendering`，但 `ZetaFilters` 需要 `Rendering` 与 Zeta 双方，因此放在 `Execution`。
+- `Build` 被拆成 early / late：`PermalinkRouter`、`FrontMatterParser`、`LocaleLoader` 必须早于管线，而管线与 `BuildRunner` 需要 `ZetaHost`。
+- `ZetaHost` 位于 `Templating/`，是 Zest 对 `Zest.Zeta` 的宿主适配；引擎本身不在 Compiler 内。
 
-**命名空间 = 目录路径**（同上注释，第 3-6 行）：`src/Zest.Compiler/Build/BuildRunner.fs` 的命名空间是 `Zest.Compiler.Build`。`Zest.Markup` 例外地统一为 `Zest.Markup`（`Dsl/Dsl.fs:10` 等），因为它是面向用户的扁平 API。
+三个组件包各有自己的编译顺序：
+
+- `Zest.Zess`：`Syntax/Ast` → `Parsing/CoreParser` → `Evaluation/*` → `Parsing/BraceParser`/`IndentParser`/`Parser` → `Evaluation/BuiltinStyles`/`UseResolver`/`UseModules` → `Runtime/CompilationCache` → `Rendering/CssWriter` → `Zess.fs` → `Bundle.fs`
+- `Zest.Zeta`：`Model/ZetaTypes` → `Runtime/ZetaPaths` → `Syntax/Tokens` → `Parsing/Tokenizer` → `Evaluation/ExpressionCompiler`/`Evaluator` → `Parsing/BlockCollector` → `Rendering/Renderer` → `Engine.fs`
+- `Zest.Djot`：`Primitives/Scan` → `Model/*` → `Primitives/AttributeParser` → `Parsing/InlineParser`/`BlockParser`/`AstBuilder` → `Rendering/*` → `Djot.fs` → `Adapter/*`
+
+**命名空间 = 目录路径**：`src/Zest.Compiler/Build/BuildRunner.fs` 的命名空间是 `Zest.Compiler.Build`。`Zest.Markup` 例外地统一为 `Zest.Markup`（`Dsl/Dsl.fs:10` 等），因为它是面向用户的扁平 API；三个组件包也以根命名空间（`Zest.Djot`、`Zest.Zess`、`Zest.Zeta`）暴露公共 API。
 
 ## 1.4 分层与数据契约
 

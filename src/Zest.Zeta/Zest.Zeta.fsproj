@@ -9,6 +9,9 @@
          on Zest.Compiler and no third-party packages. -->
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Version>$(ZestZetaVersion)</Version>
+    <AssemblyVersion>$(ZestZetaVersion).0</AssemblyVersion>
+    <FileVersion>$(ZestZetaVersion).0</FileVersion>
     <PackageId>Zest.Zeta</PackageId>
     <PackageDescription>Zeta — a Nunjucks-compatible template engine for .NET with inheritance, includes, macros, filters and safe-by-default escaping.</PackageDescription>
     <Description>Zeta — a Nunjucks-compatible template engine for .NET with inheritance, includes, macros, filters and safe-by-default escaping.</Description>

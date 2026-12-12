@@ -350,7 +350,7 @@ site context, `_site` output) live in `Zest.Compiler`, not in those packages.
 | Path               | Purpose                                                                 |
 |--------------------|-------------------------------------------------------------------------|
 | `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#), plus the standalone library packages `Zest.Djot`, `Zest.Zess` and `Zest.Zeta`. |
-| `.config/zest/`    | CLI configuration, split by concern: `meta.toml` (identity, branding) and `help.toml` (all help copy). Embedded into the tool as manifest resources. |
+| `.config/`    | Configuration and versions: `meta.toml` (CLI identity, branding, version), `help.toml` (all help copy) and `packages.toml` (component package versions). The TOML files are embedded into the tool as manifest resources. |
 | `.claude/`         | Claude Code settings and permissions. The engineering contract itself lives in `CLAUDE.md` at the root. |
 | `.devcontainer/`   | Reproducible development container: `devcontainer.json` plus a .NET SDK `Dockerfile`. |
 | `.husky/`          | Git hooks (`pre-commit`, `commit-msg`) and installers that set `core.hooksPath`. |
