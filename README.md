@@ -61,9 +61,9 @@
 
 - **Built-in image processor** — Compress, downscale, convert to WebP and thumbnail every image a site references, then rewrite the references — including `og:image` and CSS `url()` — to the processed files, to a unified output directory, or to an image-host / CDN URL. Driven from `_finalize.fsx` through one entry point.
 
-- **Zess** — A CSS superset with nesting, F#-style `let` bindings, math expressions, color functions, and mixins — compiled to standard CSS. Control flow includes `@if` / `@else if` / `@else`, `@each` over lists and `(key: value)` maps, and `@for`. `@apply` covers both primitive and composed utility classes. Engine-generated CSS and all built-in utilities stay within the 2020 CSS field baseline (no logical properties, `aspect-ratio`, `backdrop-filter` or flex `gap`); newer syntax written by the author passes through unchanged. Source maps are available via `Zess.processTextWithMap` and `zest zess <file.zess> --map`.
+- **Zess** — A CSS superset (standalone [Zest.Zess](src/Zest.Zess) package) with nesting, F#-style `let` bindings, math expressions, color functions, and mixins — compiled to standard CSS. Control flow includes `@if` / `@else if` / `@else`, `@each` over lists and `(key: value)` maps, and `@for`. `@apply` covers both primitive and composed utility classes. Engine-generated CSS and all built-in utilities stay within the 2020 CSS field baseline (no logical properties, `aspect-ratio`, `backdrop-filter` or flex `gap`); newer syntax written by the author passes through unchanged. Source maps are available via `Zess.processTextWithMap` and `zest zess <file.zess> --map`.
 
-- **Zeta templates** — `.zeta` files (and Nunjucks-compatible `.njk` files) support variables, filters, `{% if %}` / `{% for %}`, template inheritance with `{% extends %}` / `{% block %}`, `{% include %}`, and macros, plus the Zest API (`site`, `page`, `pages`, `tags`, `collections`).
+- **Zeta templates** — `.zeta` files (and Nunjucks-compatible `.njk` files), rendered by the standalone [Zest.Zeta](src/Zest.Zeta) package, support variables, filters, `{% if %}` / `{% for %}`, template inheritance with `{% extends %}` / `{% block %}`, `{% include %}`, and macros. Zest injects the host context (`site`, `page`, `pages`, `tags`, `collections`) when it renders a page.
 
 - **`_prebuild.fsx`** — An optional pre-build script (run before each build) for injecting dynamic data, loading JSON/TOML, and reading environment variables.
 
@@ -334,15 +334,22 @@ Anything not listed — `[[taxonomies]]`, `[menu.*]`, `[[defaults]]`,
 | Project           | Language | Responsibility                                                                 |
 |-------------------|----------|----------------------------------------------------------------------------------|
 | **Zest.Cli**      | C#       | CLI entry point and host: command routing, configuration, dev server, file watching, logging, embedded starters. |
-| **Zest.Compiler** | F#       | Turns sources into a site: content pipeline, Zeta templates, Zess, FSI scripting, and the shared primitives used by the authoring DSL. |
+| **Zest.Compiler** | F#       | Turns sources into a site: content pipeline, FSI scripting, page model, the Zeta host adapter, and the shared primitives used by the authoring DSL. |
 | **Zest.Markup**   | F#       | The API surface a page author writes against: the HTML/Zess markup builders, SEO and feed helpers, page queries. |
-| **Zest.Djot**     | F#       | Djot parser, AST, HTML and AST renderers, and the markup adapter contract. Ships as the standalone `Zest.Djot` NuGet package. |
+| **Zest.Djot**     | F#       | Djot parser, AST, HTML and AST renderers, and the markup adapter contract. Standalone NuGet package. |
+| **Zest.Zess**     | F#       | The Zess CSS compiler: syntax, parsing, evaluation, CSS emission, caching and bundle helper. Standalone NuGet package. |
+| **Zest.Zeta**     | F#       | The Zeta template engine: tokenizer, expression compiler, evaluator, renderer and public engine API. Standalone NuGet package. |
+
+`Zest.Djot`, `Zest.Zess` and `Zest.Zeta` are published independently and have
+no dependency on Zest; `Zest.Compiler` depends on them, never the other way
+around. Zest-specific conventions (layout chains, include search directories,
+site context, `_site` output) live in `Zest.Compiler`, not in those packages.
 
 ### Repository Layout
 
 | Path               | Purpose                                                                 |
 |--------------------|-------------------------------------------------------------------------|
-| `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#), plus `Zest.Djot` (F#), which is also published as a standalone NuGet package. |
+| `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#), plus the standalone library packages `Zest.Djot`, `Zest.Zess` and `Zest.Zeta`. |
 | `.config/zest/`    | CLI configuration, split by concern: `meta.toml` (identity, branding) and `help.toml` (all help copy). Embedded into the tool as manifest resources. |
 | `.claude/`         | Claude Code settings and permissions. The engineering contract itself lives in `CLAUDE.md` at the root. |
 | `.devcontainer/`   | Reproducible development container: `devcontainer.json` plus a .NET SDK `Dockerfile`. |
@@ -353,28 +360,43 @@ Anything not listed — `[[taxonomies]]`, `[menu.*]`, `[[defaults]]`,
 Directories are named after the concern they hold, and in `Zest.Compiler` the
 directory name is also the namespace (last segment included). `Zest.Markup`
 keeps a single flat namespace — its subdirectories only organise files, because
-its module names are the public DSL surface page authors write against.
+its module names are the public DSL surface page authors write against. The
+library packages use a responsibility-based layout and their own root
+namespaces (`Zest.Djot`, `Zest.Zess`, `Zest.Zeta`); their file lists follow
+dependency order, which is why directories are interleaved in the project file.
 
 ```
 src/Zest.Cli/            C#   Program, Cli/, Command/, Config/, Runtime/, Starter/
-src/Zest.Compiler/       F#   Primitives/ Model/ Zess/ Build/ Zeta/ Rendering/ Execution/
+src/Zest.Compiler/       F#   Primitives/ Model/ Templating/ Build/ Rendering/ Execution/ Media/
 src/Zest.Markup/         F#   Dsl/ Primitives/ Css/ Component/ Query/ Metadata/
 src/Zest.Djot/           F#   Primitives/ Model/ Parsing/ Rendering/ Adapter/
+src/Zest.Zess/           F#   Syntax/ Parsing/ Evaluation/ Rendering/ Runtime/ Bundle.fs
+src/Zest.Zeta/           F#   Model/ Runtime/ Syntax/ Parsing/ Evaluation/ Rendering/ Engine.fs
 ```
 
 | Directory           | Holds                                                                |
 |---------------------|----------------------------------------------------------------------|
 | `Zest.Compiler/Primitives` | Dependency-free helpers shared with the DSL: slugs, prose metrics, date formatting. |
 | `Zest.Compiler/Model`      | Records with no behaviour: pages, front matter, config, file types.  |
-| `Zest.Compiler/Zess`       | The Zess compiler: tokenizer, parsers, evaluator, CSS writer.        |
+| `Zest.Compiler/Templating` | The Zeta engine wired to Zest's layout/include conventions and site context. |
 | `Zest.Compiler/Build`      | Front matter parsing, permalinks, the page pipeline, generated pages, the build entry point. |
-| `Zest.Compiler/Zeta`   | The Zeta template engine, end to end.                            |
-| `Zest.Compiler/Rendering`  | HTML nodes, HTML writing, formatting, Markdown, page construction.   |
+| `Zest.Compiler/Rendering`  | HTML nodes, HTML writing, formatting, Markdown, Djot, page construction. |
 | `Zest.Compiler/Media`      | The built-in image processor: resize, re-encode, variants, reference rewriting. |
 | `Zest.Compiler/Execution`  | `dotnet fsi` execution, the page index, and Zest's template filters. |
 | `Zest.Djot/Parsing`        | The djot block/inline parsers and AST construction.                  |
 | `Zest.Djot/Rendering`      | HTML output and the pretty AST printer.                              |
 | `Zest.Djot/Adapter`        | `IMarkupRenderer` / `MarkupFormat` — the contract a host uses to plug Djot in. |
+| `Zest.Zess/Syntax`         | The Zess AST (`ZessNode`, `Declaration`, `SourcePos`).               |
+| `Zest.Zess/Parsing`        | Shared scanning, brace/indent parsers and the mode-detecting entry point. |
+| `Zest.Zess/Evaluation`     | Value resolution, colours, math, built-in functions and `@use` modules. |
+| `Zest.Zess/Rendering`      | The CSS writer and source-map builder.                               |
+| `Zest.Zess/Runtime`        | The mtime + SHA-256 compilation cache with dependency tracking.      |
+| `Zest.Zeta/Model`          | Public `ZetaError` and `ZetaFilter` contracts.                       |
+| `Zest.Zeta/Runtime`        | Include/extends path resolution.                                     |
+| `Zest.Zeta/Syntax`         | Tokens and token ranges (internal representation).                   |
+| `Zest.Zeta/Parsing`        | Tokenizer and block collector.                                       |
+| `Zest.Zeta/Evaluation`     | Expression compiler and evaluator.                                   |
+| `Zest.Zeta/Rendering`      | The renderer: escaping, inheritance, macros and control flow.        |
 | `Zest.Cli/Runtime`         | The CLI process's runtime facilities: HTTP servers, watching, logging. |
 | `Zest.Cli/Cli`             | Argument parsing, options, help text.                                |
 | `Zest.Cli/Command`         | One type per subcommand (`build`, `clean`, `init`, `serve`).         |
@@ -706,8 +728,10 @@ dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -r win-x64 --self-contain
 # Linux:  -r linux-x64
 # macOS:  -r osx-arm64
 
-# Pack the standalone Djot adapter (PackageId=Zest.Djot)
+# Pack the standalone library packages
 dotnet pack src/Zest.Djot/Zest.Djot.fsproj -c Release -o ./nupkg
+dotnet pack src/Zest.Zess/Zest.Zess.fsproj -c Release -o ./nupkg
+dotnet pack src/Zest.Zeta/Zest.Zeta.fsproj -c Release -o ./nupkg
 ```
 
 ---

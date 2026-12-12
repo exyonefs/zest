@@ -5,7 +5,6 @@ open System.Net
 open System.Text
 open System.Text.RegularExpressions
 open Zest.Compiler.Model
-open Zest.Compiler.Zess
 
 // ============================================================
 // HTML DSL — Attribute helpers

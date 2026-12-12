@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using Zest.Cli.Runtime;
-using Zest.Compiler.Zess;
+using Zest.Zess;
 
 namespace Zest.Cli.Command;
 
@@ -50,7 +50,7 @@ internal static class ZessCommand
 
         if (withMap)
         {
-            var compiled = global::Zest.Compiler.Zess.Zess.processTextWithMap(Path.GetFileName(input), source);
+            var compiled = global::Zest.Zess.Zess.processTextWithMap(Path.GetFileName(input), source);
             css = compiled.Item1;
             var mapPath = target + ".map";
             File.WriteAllText(mapPath, compiled.Item2);
@@ -58,7 +58,7 @@ internal static class ZessCommand
         }
         else
         {
-            css = global::Zest.Compiler.Zess.Zess.processText(source);
+            css = global::Zest.Zess.Zess.processText(source);
         }
 
         var dir = Path.GetDirectoryName(target);

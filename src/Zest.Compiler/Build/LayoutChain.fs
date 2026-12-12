@@ -6,7 +6,7 @@ open System.IO
 open System.Text.RegularExpressions
 open Zest.Compiler.Model
 open Zest.Compiler.Execution
-open Zest.Compiler.Zeta
+open Zest.Compiler.Templating
 
 /// Layout loading, include processing, placeholder replacement, and recursive layout application.
 /// Optimized with static Regex, single-pass directory traversal, HashSet-based key lookup, and filter registration caching.
@@ -229,7 +229,7 @@ module LayoutChain =
                              (includes: IDictionary<string, string>)
                              (page: ContentPage) (config: SiteConfig)
                              (globalData: IDictionary<string, obj>) : string =
-        let e = EngineHost.instance
+        let e = ZetaHost.instance
         let engineKey = e.GetHashCode().ToString()
         if registeredLayoutEngines.TryAdd(engineKey, true) then
             ZetaFilters.registerAllFilters e
@@ -276,7 +276,7 @@ module LayoutChain =
         pairs.Add("pages", box (PageStore.getPagesForZeta () |> Array.map box))
         pairs.Add("tags", box (PageStore.getTagsForZeta ()))
         pairs.Add("collections", box (PageStore.getCollectionsForZeta ()))
-        let ctx = EngineHost.buildContext pairs
+        let ctx = ZetaHost.buildContext pairs
         // Process legacy `{{ include name }}` partials BEFORE
         // handing the merged text to Zeta so that includes work.
         let layoutText' = applyLayoutCached path layoutText includes

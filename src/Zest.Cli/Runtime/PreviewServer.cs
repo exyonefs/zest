@@ -101,7 +101,7 @@ public class PreviewServer : HttpServerBase
 
         try
         {
-            var css = Zest.Compiler.Zess.Zess.processFile(filePath);
+            var css = Zest.Zess.Zess.processFile(filePath);
             var cssBytes = Encoding.UTF8.GetBytes(css);
             ctx.Response.ContentType = "text/css; charset=utf-8";
             HttpResponses.AddCorsHeaders(ctx.Response);
@@ -155,7 +155,7 @@ public class PreviewServer : HttpServerBase
             }
 
             // Reset in-process template caches.
-            try { Zest.Compiler.Zeta.EngineHost.clearCaches(); }
+            try { Zest.Compiler.Templating.ZetaHost.clearCaches(); }
             catch { /* non-fatal */ }
 
             try

@@ -28,8 +28,11 @@ If readability conflicts with any stylistic rule, choose readability and note th
 | Layer | Project | Language | Responsibility |
 | :--- | :--- | :--- | :--- |
 | CLI, infrastructure, I/O, composition root | `Zest.Cli` | C# | Entry point, file system, processes, config loading |
-| Site compilation, domain logic, pure functions | `Zest.Compiler` | F# | Template rendering, parsing, build pipeline, immutable data flow, shared primitives |
+| Site compilation, domain logic, pure functions | `Zest.Compiler` | F# | Build pipeline, FSI execution, page model, Zeta host adapter, shared primitives |
 | Author-facing markup API | `Zest.Markup` | F# | HTML/Zess builders, SEO, Feed, page queries |
+| Djot parser and renderers | `Zest.Djot` | F# | Standalone package; no dependency on Zest |
+| Zess CSS compiler | `Zest.Zess` | F# | Standalone package; no dependency on Zest |
+| Zeta template engine | `Zest.Zeta` | F# | Standalone package; no dependency on Zest |
 ### 2.2 Rules
 - **MUST**: Dependencies point in one direction only. C# CLI types never leak into F# compiler code; C# never depends on F# internals.
 - **MUST**: Cross-boundary data uses explicit DTOs, records, or interfaces. Never pass anonymous types or `dynamic` across a boundary.
@@ -37,6 +40,13 @@ If readability conflicts with any stylistic rule, choose readability and note th
 - **MUST**: Cross-layer calls go through explicit interfaces. No reverse dependencies.
 - **MUST**: Zest recognises exactly three special files, all at the project root: `_config.toml` (configuration), `_prebuild.fsx` (before the build) and `_finalize.fsx` (after the site is written). None of them is routed. Adding a fourth reserved name, or an alias for an existing one, is an escalated change (§8.3).
 **Why**: F# excels at expressing domain logic as immutable pipelines; C# excels at interop and I/O. Blurring this split produces the worst of both languages and makes each layer harder to test in isolation.
+
+The three library packages point away from Zest: `Zest.Compiler` may reference
+`Zest.Djot`, `Zest.Zess` and `Zest.Zeta`, but none of them may reference
+`Zest.Compiler` or `Zest.Markup`. Host-specific conventions (layout chains,
+include search directories, site context, `_site` paths) stay in
+`Zest.Compiler`; the packages remain reusable outside Zest.
+
 Architectural boundary changes are **escalated changes** — see §8.3.
 ---
 ## 3. Naming

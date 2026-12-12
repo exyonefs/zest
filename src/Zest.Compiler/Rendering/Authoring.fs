@@ -5,7 +5,7 @@ open System.Net
 open System.Text
 open System.Text.RegularExpressions
 open Zest.Compiler.Model
-open Zest.Compiler.Zess
+open Zest.Zess
 
 // ============================================================
 // Authoring — the single implementation of the inline content DSL

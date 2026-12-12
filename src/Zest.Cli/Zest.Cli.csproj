@@ -45,6 +45,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Zest.Compiler\Zest.Compiler.fsproj" />
     <ProjectReference Include="..\Zest.Markup\Zest.Markup.fsproj" />
+    <!-- The CLI calls the standalone compilers directly (zess command, cache
+         resets), so those dependencies are explicit rather than transitive. -->
+    <ProjectReference Include="..\Zest.Zess\Zest.Zess.fsproj" />
+    <ProjectReference Include="..\Zest.Zeta\Zest.Zeta.fsproj" />
   </ItemGroup>
 
   <!-- CLI branding and help text live in .config/zest/, split by concern:

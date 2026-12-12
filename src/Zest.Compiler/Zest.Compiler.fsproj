@@ -5,13 +5,14 @@
        maps to one directory, and the namespace of every file matches its
        directory exactly (namespace = directory path, last segment included).
 
-       Two directories are deliberately split across two groups to break
-       dependency cycles:
-         Build/      — PermalinkRouter / FrontMatterParser / LocaleLoader must
-                       exist before the Zeta engine, while the pipeline and
-                       BuildRunner need the engine.
-         Zeta/   — the engine core must exist before Rendering, while
-                       ZetaFilters needs both Rendering and the engine. -->
+       The Zess compiler and the Zeta engine are standalone packages
+       (Zest.Zess, Zest.Zeta). This project keeps only the build-facing seam:
+       Templating/ZetaHost wires the engine to Zest's layout/include
+       conventions, and Rendering/Authoring calls Zest.Zess directly.
+
+       Build/ is deliberately split across two groups to break a dependency
+       cycle: PermalinkRouter / FrontMatterParser / LocaleLoader must exist
+       before the pipeline, while the pipeline and BuildRunner need Zeta. -->
   <ItemGroup>
     <!-- Primitives: dependency-free helpers shared with the authoring DSL -->
     <Compile Include="Primitives/SlugFormatter.fs" />
@@ -31,37 +32,14 @@
     <!-- Media: the built-in image processor (ImageSharp-backed) -->
     <Compile Include="Media/ImageProcessor.fs" />
 
-    <!-- Zess: the Zess compiler (syntax → evaluation → parsing → builtins → compilation) -->
-    <Compile Include="Zess/Ast.fs" />
-    <Compile Include="Zess/CoreParser.fs" />
-    <Compile Include="Zess/BuiltinFunctions.fs" />
-    <Compile Include="Zess/ColorPipeline.fs" />
-    <Compile Include="Zess/MathEvaluator.fs" />
-    <Compile Include="Zess/Evaluator.fs" />
-    <Compile Include="Zess/BraceParser.fs" />
-    <Compile Include="Zess/IndentParser.fs" />
-    <Compile Include="Zess/Parser.fs" />
-    <Compile Include="Zess/BuiltinStyles.fs" />
-    <Compile Include="Zess/UseResolver.fs" />
-    <Compile Include="Zess/Modules.fs" />
-    <Compile Include="Zess/Cache.fs" />
-    <Compile Include="Zess/CssWriter.fs" />
-    <Compile Include="Zess/Engine.fs" />
+    <!-- Templating: the Zeta engine wired to Zest's layout/include model -->
+    <Compile Include="Templating/ZetaHost.fs" />
 
     <!-- Build (early): front matter, permalinks and locale tables -->
     <Compile Include="Build/PermalinkRouter.fs" />
     <Compile Include="Build/FrontMatterParser.fs" />
     <Compile Include="Build/LocaleLoader.fs" />
 
-    <!-- Zeta: the template engine -->
-    <Compile Include="Zeta/Tokens.fs" />
-    <Compile Include="Zeta/Tokenizer.fs" />
-    <Compile Include="Zeta/ExpressionCompiler.fs" />
-    <Compile Include="Zeta/Evaluator.fs" />
-    <Compile Include="Zeta/BlockCollector.fs" />
-    <Compile Include="Zeta/Renderer.fs" />
-    <Compile Include="Zeta/Engine.fs" />
-    <Compile Include="Zeta/EngineHost.fs" />
 
     <!-- Rendering: nodes, HTML writing, Markdown and page construction -->
     <Compile Include="Rendering/Escape.fs" />
@@ -111,6 +89,8 @@
     <!-- Djot markup: the standalone Zest.Djot package (an F# port of
          djot.lua) backs `.djot` content pages and the `djot` helper. -->
     <ProjectReference Include="..\Zest.Djot\Zest.Djot.fsproj" />
+    <ProjectReference Include="..\Zest.Zess\Zest.Zess.fsproj" />
+    <ProjectReference Include="..\Zest.Zeta\Zest.Zeta.fsproj" />
     <!-- Markdown parsing (CommonMark + tables / task lists / footnotes /
          auto-identifiers / autolinks / inline HTML) and image processing
          (decode, resize, re-encode) for the built-in media pipeline. Both

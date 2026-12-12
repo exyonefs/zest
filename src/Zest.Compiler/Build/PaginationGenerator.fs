@@ -14,7 +14,7 @@
 // as an F# value above the script, so either spelling of a listing template
 // reads the same either way.
 //
-// Dependencies: Zest.Compiler.Model, Zest.Compiler.Execution, Zest.Compiler.Zeta, Zest.Compiler.Rendering
+// Dependencies: Zest.Compiler.Model, Zest.Compiler.Execution, Zest.Compiler.Templating, Zest.Compiler.Rendering
 
 namespace Zest.Compiler.Build
 open System
@@ -23,7 +23,7 @@ open System.IO
 open System.Text.RegularExpressions
 open Zest.Compiler.Model
 open Zest.Compiler.Execution
-open Zest.Compiler.Zeta
+open Zest.Compiler.Templating
 open Zest.Compiler.Rendering
 
 /// Generates paginated listing pages for collections that opt in via the

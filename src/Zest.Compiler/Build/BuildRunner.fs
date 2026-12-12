@@ -10,7 +10,7 @@ open System.Threading.Tasks
 open Zest.Compiler.Execution
 open Zest.Compiler.Build
 open Zest.Compiler.Rendering
-open Zest.Compiler.Zeta
+open Zest.Compiler.Templating
 open SitePaths
 open IncrementalCache
 open GlobalData
@@ -77,12 +77,12 @@ module BuildRunner =
             // names; register the partial and layout directories on the loader
             // so "head" resolves without leaking absolute paths in templates.
             // Layouts come second so a partial wins over a same-named layout.
-            EngineHost.clearSearchDirs ()
-            EngineHost.addSearchDir includesDir
-            EngineHost.addSearchDir layoutsDir
+            ZetaHost.clearSearchDirs ()
+            ZetaHost.addSearchDir includesDir
+            ZetaHost.addSearchDir layoutsDir
             // {% markdown %} blocks use the same Markdig pipeline (and URL
             // sanitisation) as Markdown pages and F# `md` helpers.
-            EngineHost.setMarkdownRenderer Markdown.toHtml
+            ZetaHost.setMarkdownRenderer Markdown.toHtml
 
             progress.OutputDir <- outputDir
 

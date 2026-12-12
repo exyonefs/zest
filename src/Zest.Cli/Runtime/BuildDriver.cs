@@ -30,7 +30,7 @@ public class BuildDriver
             var outDir = Path.GetFullPath(Path.Combine(
                 Directory.GetCurrentDirectory(), config.OutputDir.TrimStart('.', '\\', '/')));
             IncrementalCache.clearDiskCache(outDir);
-            try { Zest.Compiler.Zeta.EngineHost.clearCaches(); }
+            try { Zest.Compiler.Templating.ZetaHost.clearCaches(); }
             catch { /* non-fatal */ }
         }
 

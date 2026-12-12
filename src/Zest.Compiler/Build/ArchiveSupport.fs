@@ -9,7 +9,7 @@
 // used to exist twice, verbatim, in TaxonomyGenerator and PaginationGenerator;
 // one copy means a fix to the render path or the write path lands in both.
 //
-// Dependencies: Zest.Compiler.Model, Zest.Compiler.Execution, Zest.Compiler.Zeta, Zest.Compiler.Rendering
+// Dependencies: Zest.Compiler.Model, Zest.Compiler.Execution, Zest.Compiler.Templating, Zest.Compiler.Rendering
 
 namespace Zest.Compiler.Build
 open System
@@ -19,7 +19,7 @@ open System.Text
 open System.Text.RegularExpressions
 open Zest.Compiler.Model
 open Zest.Compiler.Execution
-open Zest.Compiler.Zeta
+open Zest.Compiler.Templating
 open Zest.Compiler.Rendering
 
 /// Render-context construction, fragment rendering and batched writing for
@@ -79,7 +79,7 @@ module ArchiveSupport =
                      (extras: (string * obj) list) : IDictionary<string, obj> =
         let pairs = siteContextPairs config globalData
         for (k, v) in extras do pairs.Add(k, v)
-        EngineHost.buildContext pairs
+        ZetaHost.buildContext pairs
 
     /// Render a fragment template to inner HTML via the Zeta engine.
     ///
@@ -88,7 +88,7 @@ module ArchiveSupport =
     /// broken template visible in the output instead of silently blank.
     let renderFragment (kind: string) (templateBody: string)
                        (ctx: IDictionary<string, obj>) : string =
-        let engine = EngineHost.instance
+        let engine = ZetaHost.instance
         ZetaFilters.registerAllFilters engine |> ignore
         match engine.Render templateBody ctx with
         | Ok html -> html

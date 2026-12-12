@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>Zest.Zess</AssemblyName>
+    <RootNamespace>Zest.Zess</RootNamespace>
+
+    <!-- Standalone NuGet package. Zess has no dependency on Zest.Compiler or
+         on any third-party package: the compiler is self-contained. -->
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>Zest.Zess</PackageId>
+    <PackageDescription>Zess — a CSS superset with nesting, variables, math expressions, colour functions, mixins and control flow, compiled to standard CSS.</PackageDescription>
+    <Description>Zess — a CSS superset with nesting, variables, math expressions, colour functions, mixins and control flow, compiled to standard CSS.</Description>
+    <PackageTags>css;scss;preprocessor;stylesheet;fsharp;static-site;zest</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>zest.png</PackageIcon>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/zest-ssg/zest</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/zest-ssg/zest</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+
+  <!-- F# compiles top-down. Files are grouped by responsibility; the list
+       follows dependency order, so it intentionally interleaves directories. -->
+  <ItemGroup>
+    <!-- Syntax: AST and shared scanning/expression primitives -->
+    <Compile Include="Syntax/Ast.fs" />
+    <Compile Include="Parsing/CoreParser.fs" />
+
+    <!-- Evaluation: values, colours, math and built-in functions -->
+    <Compile Include="Evaluation/BuiltinFunctions.fs" />
+    <Compile Include="Evaluation/ColorPipeline.fs" />
+    <Compile Include="Evaluation/MathEvaluator.fs" />
+    <Compile Include="Evaluation/Evaluator.fs" />
+
+    <!-- Parsing: brace and indentation syntax → AST -->
+    <Compile Include="Parsing/BraceParser.fs" />
+    <Compile Include="Parsing/IndentParser.fs" />
+    <Compile Include="Parsing/Parser.fs" />
+
+    <!-- Modules: built-in stylesheets and @use resolution -->
+    <Compile Include="Evaluation/BuiltinStyles.fs" />
+    <Compile Include="Evaluation/UseResolver.fs" />
+    <Compile Include="Evaluation/UseModules.fs" />
+
+    <!-- Output and runtime -->
+    <Compile Include="Runtime/CompilationCache.fs" />
+    <Compile Include="Rendering/CssWriter.fs" />
+
+    <!-- Public API -->
+    <Compile Include="Zess.fs" />
+    <Compile Include="Bundle.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\zest.png" Pack="true" PackagePath="\" Link="zest.png" />
+  </ItemGroup>
+
+</Project>

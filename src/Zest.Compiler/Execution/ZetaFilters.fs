@@ -3,7 +3,7 @@ open Zest.Compiler.Build
 open System
 open System.Collections.Generic
 open System.Text.RegularExpressions
-open Zest.Compiler.Zeta
+open Zest.Zeta
 open Zest.Compiler.Rendering
 
 /// Centralised Zeta custom filter registration for Zest.

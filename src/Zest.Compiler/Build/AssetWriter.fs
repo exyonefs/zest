@@ -3,7 +3,7 @@ open Zest.Compiler.Model
 open System.Collections.Concurrent
 open System.IO
 open System.Threading.Tasks
-open Zest.Compiler.Zess
+open Zest.Zess
 
 /// Asset (assets/) copying and Zess compilation — fully parallelized.
 module AssetWriter =
@@ -21,7 +21,7 @@ module AssetWriter =
             // it, and only the timestamps recorded here can tell that the two
             // are out of step. Without this the published main.css goes stale.
             let cssCacheFile = Path.Combine(dst, ".zess-cache.log")
-            Cache.load cssCacheFile
+            CompilationCache.load cssCacheFile
             let createdDirs = ConcurrentDictionary<string, byte>()
             let ensureDir (target: string) =
                 let dir = Path.GetDirectoryName(target)
@@ -67,7 +67,7 @@ module AssetWriter =
                         let stale =
                             not (File.Exists target)
                             || srcLastWrite > File.GetLastWriteTimeUtc(target)
-                            || Cache.dependenciesChanged file
+                            || CompilationCache.dependenciesChanged file
                         if stale then
                             Zess.processFileTo file target |> ignore
                     else
@@ -79,5 +79,5 @@ module AssetWriter =
                     System.Threading.Interlocked.Increment(&n) |> ignore) |> ignore
             // Persist the dependency timestamps so the next run can tell a
             // changed partial from an untouched one.
-            Cache.save cssCacheFile
+            CompilationCache.save cssCacheFile
             n

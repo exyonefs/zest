@@ -7,7 +7,8 @@ open Zest.Compiler.Model
 open Zest.Compiler.Build
 open Zest.Compiler.Build
 open Zest.Compiler.Rendering
-open Zest.Compiler.Zeta
+open Zest.Compiler.Templating
+open Zest.Zeta
 
 /// Evaluates .zest.fsx / .md files into Page records.
 /// Optimized with content caching, static Regex, and filter/page-data caching.
@@ -124,9 +125,9 @@ module PageEvaluator =
             pairs.Add("pages", box (PageStore.getPagesForZeta () |> Array.map box))
             pairs.Add("tags", box (PageStore.getTagsForZeta ()))
             pairs.Add("collections", box (PageStore.getCollectionsForZeta ()))
-            EngineHost.buildContext pairs
+            ZetaHost.buildContext pairs
         let templateText = bodyText
-        let engine = EngineHost.instance
+        let engine = ZetaHost.instance
         ensureFiltersRegistered engine
         let ctx = buildPairs ()
         match engine.Render templateText ctx with

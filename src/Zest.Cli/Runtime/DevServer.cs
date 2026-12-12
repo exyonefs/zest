@@ -113,7 +113,7 @@ public class DevServer : HttpServerBase
 
             // Reset in-process template caches so layout/include changes
             // are picked up immediately.
-            try { Zest.Compiler.Zeta.EngineHost.clearCaches(); }
+            try { Zest.Compiler.Templating.ZetaHost.clearCaches(); }
             catch { /* non-fatal */ }
 
             try
@@ -167,7 +167,7 @@ public class DevServer : HttpServerBase
     {
         try
         {
-            var css = Zest.Compiler.Zess.Zess.processFile(filePath);
+            var css = Zest.Zess.Zess.processFile(filePath);
             var cssBytes = Encoding.UTF8.GetBytes(css);
             ctx.Response.ContentType = "text/css; charset=utf-8";
             HttpResponses.AddCorsHeaders(ctx.Response);

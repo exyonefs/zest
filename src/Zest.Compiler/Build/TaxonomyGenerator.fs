@@ -9,7 +9,7 @@
 // generator skips it. Every other archive page is rewritten on each build so
 // template or config changes never leave a stale page behind.
 //
-// Dependencies: Zest.Compiler.Model, Zest.Compiler.Execution, Zest.Compiler.Zeta, Zest.Compiler.Rendering
+// Dependencies: Zest.Compiler.Model, Zest.Compiler.Execution, Zest.Compiler.Templating, Zest.Compiler.Rendering
 
 namespace Zest.Compiler.Build
 open System

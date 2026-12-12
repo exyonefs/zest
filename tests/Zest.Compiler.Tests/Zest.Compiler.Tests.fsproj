@@ -32,8 +32,6 @@
     <Compile Include="Model\SiteConfigTests.fs" />
     <Compile Include="Model\ModelAndDiagnosticTests.fs" />
     <Compile Include="Model\SitePathsTests.fs" />
-    <Compile Include="Zess\ColorPipelineTests.fs" />
-    <Compile Include="Zess\ZessLanguageTests.fs" />
     <Compile Include="Rendering\EscapeTests.fs" />
     <Compile Include="Rendering\HtmlWriterTests.fs" />
     <Compile Include="Rendering\ElementsAndModifiersTests.fs" />

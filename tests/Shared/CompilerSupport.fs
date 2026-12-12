@@ -4,8 +4,8 @@ open System.Collections.Generic
 open Zest.Compiler.Execution
 open Zest.Compiler.Model
 open Zest.Compiler.Rendering
-open Zest.Compiler.Zess
-open Zest.Compiler.Zeta
+open Zest.Zess
+open Zest.Compiler.Templating
 
 /// Bring every global cache back to a known state before a test that exercises
 /// the Zess pipeline, page store or diagnostics.
@@ -19,8 +19,8 @@ let resetCaches () =
     PageStore.setDraftPages []
     PageStore.setIncludes (dict [])
     PageStore.setGlobalData (dict [] :> IDictionary<string, obj>)
-    EngineHost.clearCaches ()
-    EngineHost.clearSearchDirs ()
+    ZetaHost.clearCaches ()
+    ZetaHost.clearSearchDirs ()
     FsiRunner.clearCache ()
 
 /// Compile Zess source from a string with a clean global state.

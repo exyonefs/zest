@@ -7,7 +7,7 @@
 // inlined into one 300-line function, which made the incremental-cache decision
 // appear in four places and drift.
 //
-// Dependencies: Zest.Compiler.Model, Zest.Compiler.Rendering, Zest.Compiler.Zeta, Zest.Compiler.Execution
+// Dependencies: Zest.Compiler.Model, Zest.Compiler.Rendering, Zest.Compiler.Templating, Zest.Compiler.Execution
 
 namespace Zest.Compiler.Build
 open System
@@ -18,7 +18,7 @@ open System.Threading
 open System.Threading.Tasks
 open Zest.Compiler.Model
 open Zest.Compiler.Rendering
-open Zest.Compiler.Zeta
+open Zest.Compiler.Templating
 open Zest.Compiler.Execution
 
 /// Outcome of the content pipeline.
@@ -119,7 +119,7 @@ module PagePipeline =
                     if not (String.IsNullOrEmpty destDir) then Directory.CreateDirectory(destDir) |> ignore
                     let content = files.Text htmlFile
                     if content.Contains("{{") || content.Contains("{%") then
-                        let engine = EngineHost.instance
+                        let engine = ZetaHost.instance
                         // Full page + site context so HTML can reference
                         // {{ page.title }}, {{ site.* }}, pages, etc.
                         let pairs = ResizeArray<string * obj>()
@@ -142,7 +142,7 @@ module PagePipeline =
                         pairs.Add("pages", box (PageStore.getPagesForZeta () |> Array.map box))
                         pairs.Add("tags", box (PageStore.getTagsForZeta ()))
                         pairs.Add("collections", box (PageStore.getCollectionsForZeta ()))
-                        let ctx = EngineHost.buildContext pairs
+                        let ctx = ZetaHost.buildContext pairs
                         match engine.Render content ctx with
                         | Ok rendered ->
                             AtomicFile.write destPath (Text.Encoding.UTF8.GetBytes rendered)

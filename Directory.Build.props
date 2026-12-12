@@ -56,8 +56,9 @@
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
 
-    <!-- Library projects (Compiler/Markup) are not published as separate
-         NuGet packages — they ship inside the zest tool package. -->
+    <!-- By default projects ship inside the `zest` tool package. The
+         standalone libraries (Zest.Djot, Zest.Zess, Zest.Zeta) opt in with
+         IsPackable=true and their own package metadata. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
