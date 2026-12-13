@@ -110,38 +110,6 @@ module Values =
 
     // ── Config loaders ───────────────────────────────────────────
 
-    /// Parse a flat YAML mapping (key: value per line) into a Map.
-    /// Handles the common frontmatter shape; nested mappings are flattened
-    /// with dotted keys (e.g. `author:\n  name: x` → "author.name" → "x").
-    let parseYaml (text: string) : Map<string, string> =
-        let lines = text.Split('\n') |> Array.map (fun l -> l.TrimEnd('\r'))
-        let result = ResizeArray<string * string>()
-        let mutable prefixStack : (string * int) list = []
-        for raw in lines do
-            if raw.TrimStart().StartsWith("#") || String.IsNullOrWhiteSpace raw then () else
-            // Leading-space count = indentation depth (cheap, allocation-free).
-            let indent = raw.Length - raw.TrimStart(' ').Length
-            // pop stack entries deeper than current indent
-            while prefixStack.Length > 0 && (snd prefixStack.[0]) >= indent do
-                prefixStack <- prefixStack.Tail
-            let line = raw.Trim()
-            let colon = line.IndexOf(':')
-            if colon < 0 then () else
-            let key = line.[..colon-1].Trim()
-            let rest = line.[colon+1..].Trim().Trim('"', '\'')
-            let fullKey =
-                if prefixStack.IsEmpty then key
-                else (fst prefixStack.[0]) + "." + key
-            if rest = "" then
-                // begins a nested block
-                prefixStack <- (fullKey, indent) :: prefixStack
-            else
-                result.Add(fullKey, rest)
-        Map.ofSeq result
-
-    /// Load a YAML file into a Map<string, string>.
-    let loadYaml (path: string) = readAllText path |> parseYaml
-
     /// Parse a TOML document into a Map<string, string> using Tomlyn.
     /// Nested tables are flattened to dotted keys.
     let parseToml (text: string) : Map<string, string> =

@@ -563,3 +563,85 @@ code, kbd, samp [
     font-size: 1.5rem;
   ]
 ]
+
+/* -- 10. 搜索 ------------------------------------------------------------ */
+
+.search [
+  max-width: 46rem;
+]
+
+.search__title [
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+]
+
+.search__hint [
+  margin: 0 0 1.25rem;
+  color: ink-soft;
+]
+
+.search__label [
+  display: block;
+  margin-bottom: 0.35rem;
+  color: ink-soft;
+  font-size: 0.8125rem;
+]
+
+.search__input [
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rule;
+  border-radius: 0.5rem;
+  background: paper-card;
+  color: ink;
+  font: inherit;
+]
+
+.search__input:focus [
+  outline: 2px solid accent;
+  outline-offset: 1px;
+]
+
+.search__status [
+  min-height: 1.4em;
+  margin: 0.75rem 0 0;
+  color: ink-faint;
+  font-size: 0.8125rem;
+]
+
+.search__results [
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+]
+
+.search__result [
+  padding: 0.85rem 0;
+  border-bottom: 1px solid rule;
+]
+
+.search__link [
+  display: block;
+  color: ink;
+]
+
+.search__result-title [
+  display: block;
+  color: accent;
+  font-weight: 600;
+]
+
+.search__snippet [
+  display: block;
+  margin-top: 0.25rem;
+  color: ink-soft;
+  font-size: 0.875rem;
+  line-height: 1.6;
+]
+
+.search mark [
+  padding: 0 0.1em;
+  background: accent-soft;
+  color: inherit;
+]

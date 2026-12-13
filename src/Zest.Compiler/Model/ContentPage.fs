@@ -63,6 +63,10 @@ type ContentPage = {
     /// Producers build a private Dictionary and publish it here.
     Data: IReadOnlyDictionary<string, obj>
 
+    /// Author-supplied front-matter keys Zest does not model explicitly.
+    /// Carried into the FSI context as `page.extras` for `.zest.fsx` scripts.
+    Extras: Map<string, obj>
+
     /// Custom permalink override
     Permalink: string option
 
@@ -105,6 +109,7 @@ module ContentPage =
           Content = ""
           ContentNodes = []
           Data = readOnlyDict []
+          Extras = Map.empty
           Permalink = None
           Tags = []
           Categories = []

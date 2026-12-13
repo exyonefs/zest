@@ -33,10 +33,20 @@ module FileTypesTests =
     [<Theory>]
     [<InlineData("post.markdown", true)>]
     [<InlineData("post.djot", true)>]
+    [<InlineData("post.dj", true)>]
+    [<InlineData("POST.DJ", true)>]
     [<InlineData("site.css", false)>]
     [<InlineData("script.fsx", false)>]
     let IsContent_OnlyAcceptsContentExtensions (path: string) (expected: bool) =
         Assert.Equal(expected, FileTypes.isContent path)
+
+    [<Theory>]
+    [<InlineData("post.djot", true)>]
+    [<InlineData("post.dj", true)>]
+    [<InlineData("post.md", false)>]
+    [<InlineData("post.djx", false)>]
+    let IsDjot_AcceptsBothSuffixes (path: string) (expected: bool) =
+        Assert.Equal(expected, FileTypes.isDjot path)
 
     [<Theory>]
     [<InlineData("main.zess", true)>]
@@ -72,3 +82,4 @@ module FileTypesTests =
         Assert.False(FileTypes.isPlainFSharpScript null)
         Assert.False(FileTypes.isZessPartial null)
         Assert.False(FileTypes.isReservedFile null)
+        Assert.False(FileTypes.isDjot null)

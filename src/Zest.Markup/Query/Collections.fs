@@ -1,6 +1,7 @@
 namespace Zest.Markup
 
 open System
+open System.Collections.Generic
 
 // ============================================================
 // Collections — Collection and page query APIs for FSI scripts
@@ -21,8 +22,26 @@ module Collections =
            slug: string
            description: string
            tags: string[]
+           extras: IDictionary<string, obj>
            author: string
            category: string |}
+
+    /// Read an author-defined front-matter value from a page. Returns null
+    /// when the key is absent; use `extraStr` for plain text.
+    let extraObj (page: PageInfo) (key: string) : obj =
+        match page.extras.TryGetValue key with
+        | true, value -> value
+        | _ -> null
+
+    /// Read an author-defined front-matter value as text ("" when absent).
+    let extraStr (page: PageInfo) (key: string) : string =
+        match extraObj page key with
+        | null -> ""
+        | value -> string value
+
+    /// True when the page declares the given front-matter key.
+    let hasExtra (page: PageInfo) (key: string) =
+        page.extras.ContainsKey key
 
     /// All pages across the site.
     let sitePages () = (get ()).Pages

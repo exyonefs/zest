@@ -19,6 +19,12 @@ module FrontMatterParserTests =
         Assert.Equal("Body text", body)
 
     [<Fact>]
+    let ParseToml_ReadsSlugOverride () =
+        let text = "+++\ntitle = \"Hello\"\nslug = \"guides/install\"\n+++\nBody"
+        let meta, _ = FrontMatterParser.parseToml text
+        Assert.Equal(Some "guides/install", meta.Slug)
+
+    [<Fact>]
     let ParseToml_CategoryIsNotDuplicatedInExtra () =
         let text = "+++\ncategory = \"news\"\n+++\nBody"
         let meta, _ = FrontMatterParser.parseToml text

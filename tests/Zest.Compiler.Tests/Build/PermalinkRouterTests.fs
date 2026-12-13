@@ -51,3 +51,27 @@ module PermalinkRouterTests =
     let DefaultRoute_PlatformSeparators_AreNormalised () =
         let relPath = "posts" + string System.IO.Path.DirectorySeparatorChar + "hello.md"
         Assert.Equal(("/posts/hello/", "posts/hello/index.html"), PermalinkRouter.defaultRoute relPath "hello")
+
+    [<Fact>]
+    let SlugRoute_SingleSegment_ReplacesFileName () =
+        Assert.Equal(("/posts/custom-path/", "posts/custom-path/index.html"),
+                     PermalinkRouter.slugRoute "posts/hello.md" "custom-path")
+
+    [<Fact>]
+    let SlugRoute_MultipleSegments_NestUnderContentDirectory () =
+        Assert.Equal(("/posts/guides/install/", "posts/guides/install/index.html"),
+                     PermalinkRouter.slugRoute "posts/hello.md" "guides/install")
+
+    [<Fact>]
+    let SlugRoute_RootPage_UsesSlugAtSiteRoot () =
+        Assert.Equal(("/welcome/", "welcome/index.html"),
+                     PermalinkRouter.slugRoute "hello.md" "welcome")
+
+    [<Theory>]
+    [<InlineData("")>]
+    [<InlineData("/")>]
+    [<InlineData("../escape")>]
+    [<InlineData("a/./b")>]
+    let SlugRoute_UnsafeOrEmptySlug_Throws (slug: string) =
+        let ex = Assert.Throws<ArgumentException>(fun () -> PermalinkRouter.slugRoute "posts/hello.md" slug |> ignore)
+        Assert.Contains("slug", ex.Message)

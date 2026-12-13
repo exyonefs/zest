@@ -30,6 +30,34 @@ module PageEvaluatorTests =
         Assert.Equal("posts/hello/index.html", page.OutputPath)
 
     [<Fact>]
+    let ExtractMetaWithText_DjSuffix_IsTreatedAsDjot () =
+        resetCaches ()
+        let config = SiteConfigDefaults.create ()
+        let page = PageEvaluator.extractMetaWithText "posts/hello.dj" config "# Hello .dj\n\nBody" |> Option.get
+        Assert.Equal("Hello .dj", page.Title)
+        Assert.Equal("/posts/hello/", page.Url)
+        Assert.Equal("posts/hello/index.html", page.OutputPath)
+
+    [<Fact>]
+    let ExtractMetaWithText_SlugOverride_ReplacesFileNameRoute () =
+        resetCaches ()
+        let config = SiteConfigDefaults.create ()
+        let text = "+++\ntitle = \"Custom\"\nslug = \"guides/install\"\n+++\nBody"
+        let page = PageEvaluator.extractMetaWithText "posts/hello.md" config text |> Option.get
+        Assert.Equal("/posts/guides/install/", page.Url)
+        Assert.Equal("posts/guides/install/index.html", page.OutputPath)
+        Assert.Equal("guides/install", page.Slug)
+
+    [<Fact>]
+    let ExtractMetaWithText_PermalinkBeatsSlug () =
+        resetCaches ()
+        let config = SiteConfigDefaults.create ()
+        let text = "+++\npermalink = \"/fixed/\"\nslug = \"ignored\"\n+++\nBody"
+        let page = PageEvaluator.extractMetaWithText "posts/hello.md" config text |> Option.get
+        Assert.Equal("/fixed/", page.Url)
+        Assert.Equal("fixed/index.html", page.OutputPath)
+
+    [<Fact>]
     let ExtractMetaWithText_ExplicitTitleAndPermalink_AreUsed () =
         resetCaches ()
         let config = SiteConfigDefaults.create ()

@@ -31,25 +31,26 @@ module PermalinkRouter =
     /// <returns>A lowercase slug, or an empty string for null or empty input.</returns>
     let slugify (text: string) : string = Zest.Compiler.Primitives.SlugFormatter.slugify text
 
-    /// Split a permalink into its path segments, rejecting anything that would
-    /// escape the output directory.
+    /// Split a path into its segments, rejecting anything that would escape
+    /// the output directory. `label` names the input ("permalink" / "slug") in
+    /// the error message so the author knows which key to fix.
     ///
     /// A permalink is author input and it lands directly in an output path, so
     /// `/../../etc/hosts` used to resolve outside the site. Rejecting the
     /// request with a message naming the permalink is strictly better than
     /// writing the file somewhere unintended.
-    let private segments (permalink: string) : string[] =
+    let private segments (label: string) (value: string) : string[] =
         let parts =
-            permalink.Split('/')
+            value.Split('/')
             |> Array.filter (fun s -> s.Length > 0)
         for part in parts do
             if part = "." || part = ".." then
-                invalidArg "permalink"
-                    (sprintf "'%s' is not a valid permalink: it contains the relative segment '%s'."
-                             permalink part)
+                invalidArg label
+                    (sprintf "'%s' is not a valid %s: it contains the relative segment '%s'."
+                             value label part)
             if part.IndexOfAny [| '\r'; '\n'; '\000' |] >= 0 then
-                invalidArg "permalink"
-                    (sprintf "'%s' is not a valid permalink: it contains a control character." permalink)
+                invalidArg label
+                    (sprintf "'%s' is not a valid %s: it contains a control character." value label)
         parts
 
     /// <summary>
@@ -63,7 +64,7 @@ module PermalinkRouter =
         if String.IsNullOrEmpty permalink then
             ("/", "index.html")
         else
-            let parts = segments permalink
+            let parts = segments "permalink" permalink
             if parts.Length = 0 then
                 ("/", "index.html")
             else
@@ -102,3 +103,30 @@ module PermalinkRouter =
                 if String.IsNullOrEmpty dir then slug + "/index.html"
                 else dir + "/" + slug + "/index.html"
             (url, outPath)
+
+    /// <summary>
+    /// Route for a <c>slug</c> front-matter override.
+    /// </summary>
+    /// <remarks>
+    /// The slug is a path relative to the page's content directory, so
+    /// <c>slug = "guides/install"</c> on <c>posts/hello.md</c> publishes at
+    /// <c>/posts/guides/install/</c>. Slugs are directory-style by definition:
+    /// Zest appends <c>index.html</c>. Segments are validated exactly like a
+    /// permalink's, so a slug can never escape the output root.
+    /// </remarks>
+    /// <param name="relPath">Path relative to the content root.</param>
+    /// <param name="slug">Slug override from front matter.</param>
+    /// <returns>The absolute URL and the output path relative to the build root, using forward slashes.</returns>
+    /// <exception cref="ArgumentException">The slug is empty or contains a relative or invalid segment.</exception>
+    let slugRoute (relPath: string) (slug: string) : string * string =
+        let parts = segments "slug" slug
+        if parts.Length = 0 then
+            invalidArg "slug" (sprintf "'%s' is not a valid slug: it contains no path segments." slug)
+        let dirName = Path.GetDirectoryName relPath
+        let dir =
+            SitePaths.normalizeOutputRel ((if isNull dirName then "" else dirName).Trim('/'))
+        let slugPath = String.concat "/" parts
+        let full =
+            if String.IsNullOrEmpty dir then slugPath
+            else dir + "/" + slugPath
+        ("/" + full + "/", full + "/index.html")

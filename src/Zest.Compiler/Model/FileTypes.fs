@@ -40,6 +40,11 @@ module FileTypes =
     [<Literal>]
     let Djot = ".djot"
 
+    /// Short Djot suffix — the form djot.net's own tooling produces.
+    /// Treated exactly like `.djot` everywhere in the build.
+    [<Literal>]
+    let DjotShort = ".dj"
+
     /// Plain HTML (Zeta-preprocessed when template syntax detected).
     [<Literal>]
     let Html = ".html"
@@ -77,17 +82,9 @@ module FileTypes =
 
     // ── Data / config extensions ───────────────────────────
 
-    /// TOML (site config & global data).
+    /// TOML (site config & global data). Zest has no YAML format.
     [<Literal>]
     let Toml = ".toml"
-
-    /// YAML short form (alternate config format, used by migration tooling).
-    [<Literal>]
-    let Yaml = ".yml"
-
-    /// YAML long-form extension.
-    [<Literal>]
-    let YamlLong = ".yaml"
 
     // ── Script / asset extensions ──────────────────────────
 
@@ -125,12 +122,17 @@ module FileTypes =
     let ZetaFamily =
         [ Html; Zeta; Nunjucks ]
 
+    /// Every suffix the Djot engine renders. Both spellings are content;
+    /// keeping them in one list is what stops `.dj` from being discovered
+    /// but silently dropped.
+    let DjotExtensions = [ Djot; DjotShort ]
+
     /// All content extensions processed by the build pipeline.
     /// Includes Zest Pages, Markdown, `.htm`, and the Zeta family (which
     /// already carries `.html`).
     /// Plain `.fsx` is deliberately absent — those scripts are not content.
     let Content =
-        [ ZestScript; Markdown; MarkdownLong; Djot; HtmlLong ]
+        [ ZestScript; Markdown; MarkdownLong; Djot; DjotShort; HtmlLong ]
         @ ZetaFamily
 
     /// All asset extensions (copied or lightly processed, not rendered as pages).
@@ -147,6 +149,13 @@ module FileTypes =
     /// <param name="path">File path to check (case-insensitive).</param>
     let isContent (path: string) =
         Content
+        |> List.exists (fun ext -> path.EndsWith(ext, System.StringComparison.OrdinalIgnoreCase))
+
+    /// <summary>Check if a path carries a Djot suffix (<c>.djot</c> or <c>.dj</c>).</summary>
+    /// <param name="path">File path or bare extension to check (case-insensitive).</param>
+    let isDjot (path: string) =
+        not (isNull path) &&
+        DjotExtensions
         |> List.exists (fun ext -> path.EndsWith(ext, System.StringComparison.OrdinalIgnoreCase))
 
     /// <summary>Check if a path is an asset file.</summary>

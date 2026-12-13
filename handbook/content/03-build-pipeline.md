@@ -102,7 +102,7 @@ BuildRunner.fs:200-206  LocaleLoader.loadLocales localesDir |> ZetaFilters.setLo
 ```
 
 - `_prebuild.fsx` 可以 `addFilter` / `addGlobal` / `addGlobalFunction`，这些会**改变增量缓存签名**（见 3.7）。
-- `_locales/<lang>/*.{toml,json,yaml}` 会被展开成 `locale.<lang>.<key>`。
+- `_locales/<lang>/*.{toml,json}` 会被展开成 `locale.<lang>.<key>`。
 
 ### 阶段 11：内容管线
 

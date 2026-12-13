@@ -301,7 +301,8 @@ module PaginationGenerator =
                 let processable =
                     FileTypes.isZestPage filePath
                     || ([ FileTypes.Zeta; FileTypes.Nunjucks
-                          FileTypes.Markdown; FileTypes.MarkdownLong; FileTypes.Djot ]
+                          FileTypes.Markdown; FileTypes.MarkdownLong
+                          FileTypes.Djot; FileTypes.DjotShort ]
                         |> List.exists ((=) ext))
                 if processable && not (SitePaths.isExcludedWithConfig contentDir config filePath) then
                     try

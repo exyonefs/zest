@@ -39,7 +39,7 @@ module FrontMatterParser =
         // `category` (singular) must be listed alongside `categories` and `tag`:
         // otherwise a TOML `category = "…"` is parsed into `Categories` *and*
         // leaks into `Extra` as a duplicate key.
-        set [ "layout"; "title"; "permalink"; "description"
+        set [ "layout"; "title"; "permalink"; "slug"; "description"
               "date"; "tags"; "tag"; "categories"; "category"; "draft"
               "author"; "updated"; "weight"; "order"
               "template"; "collection" ]
@@ -53,6 +53,7 @@ module FrontMatterParser =
         | "layout"      -> { m with Layout      = Some v }
         | "title"       -> { m with Title       = Some v }
         | "permalink"   -> { m with Permalink   = Some v }
+        | "slug"        -> { m with Slug        = Some v }
         | "description" -> { m with Description = Some v }
         | "date" ->
             match DateTime.TryParse v with
@@ -161,6 +162,7 @@ module FrontMatterParser =
         applyStr "layout"      (fun m' v -> { m' with Layout      = v })
         applyStr "title"       (fun m' v -> { m' with Title       = v })
         applyStr "permalink"   (fun m' v -> { m' with Permalink   = v })
+        applyStr "slug"        (fun m' v -> { m' with Slug        = v })
         applyStr "description" (fun m' v -> { m' with Description = v })
         applyStr "author"      (fun m' v -> { m' with Author      = v })
         applyStr "template"    (fun m' v -> { m' with Template    = v })
@@ -365,6 +367,7 @@ module FrontMatterParser =
         | "layout" when meta.Layout.IsNone    -> { meta with Layout      = Some value }
         | "title" when meta.Title.IsNone       -> { meta with Title       = Some value }
         | "permalink" when meta.Permalink.IsNone -> { meta with Permalink = Some value }
+        | "slug" when meta.Slug.IsNone -> { meta with Slug = Some value }
         | "description" when meta.Description.IsNone -> { meta with Description = Some value }
         | "author" when meta.Author.IsNone     -> { meta with Author      = Some value }
         | "template" when meta.Template.IsNone -> { meta with Template    = Some value }

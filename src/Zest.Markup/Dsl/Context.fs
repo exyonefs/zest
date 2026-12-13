@@ -69,12 +69,22 @@ type ZestContext(ctxFile: string) =
                 match e.TryGetProperty(name) with
                 | true, p when p.ValueKind = JsonValueKind.String -> p.GetString()
                 | _ -> ""
+            // Older context files predate `extras`; they degrade to an empty
+            // dictionary so a stale context never breaks a page script.
+            let extras =
+                match e.TryGetProperty("extras") with
+                | true, p when p.ValueKind = JsonValueKind.Object ->
+                    p.EnumerateObject()
+                    |> Seq.map (fun prop -> prop.Name, ZestContext.jsonToNative prop.Value)
+                    |> dict
+                | _ -> dict []
             {| url=e.GetProperty("url").GetString()
                title=e.GetProperty("title").GetString()
                date=e.GetProperty("date").GetString()
                slug=e.GetProperty("slug").GetString()
                description=e.GetProperty("description").GetString()
                tags=tags
+               extras=extras
                author=tryStr "author"
                category=tryStr "category" |})
         |> Seq.toArray

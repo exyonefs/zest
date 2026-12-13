@@ -59,8 +59,12 @@ module FsiRunner =
             let desc = match p.Data.TryGetValue("description") with true, v -> v.ToString() | _ -> ""
             let dataStr key =
                 match p.Data.TryGetValue(key) with true, v -> v.ToString() | _ -> ""
+            // Author-defined front-matter keys are a map, not a record: FSI
+            // scripts read them with `page.extras.["cover"]` (or the helpers in
+            // Zest.Markup.Collections) without the compiler knowing their names.
+            let extras: IDictionary<string, obj> = p.Extras |> Map.toSeq |> dict
             {| url=p.Url; title=p.Title; date=date; updated=updated; slug=p.Slug; description=desc; tags=p.Tags
-               categories=p.Categories
+               categories=p.Categories; extras=extras
                author=dataStr "author"; category=dataStr "category" |}
         let siteData =
             let nodeDict = System.Collections.Generic.Dictionary<string, System.Text.Json.Nodes.JsonNode>()
@@ -214,7 +218,7 @@ module FsiRunner =
     // ── isPageScript: detect whether a file uses the Zest DSL render pipeline.
     //   .zest.fsx always returns true (the extension guarantees it).
     //   Plain .fsx always returns false — Zest does not route ordinary scripts.
-    //   .md / .markdown always returns false (plain Markdown).
+    //   .md / .markdown / .djot / .dj always return false (plain prose).
     //   Everything else (.html / .zeta / .njk / …) is matched by keyword patterns.
     //
     //   Takes the full path rather than a bare extension because
@@ -226,7 +230,7 @@ module FsiRunner =
         if String.IsNullOrEmpty ext then false
         elif filePath.EndsWith(FileTypes.ZestScript, StringComparison.OrdinalIgnoreCase) then true
         elif ext = FileTypes.FSharpScript then false
-        elif ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || ext = FileTypes.Djot then false
+        elif ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || FileTypes.isDjot ext then false
         else
             text.Split('\n')
             |> Array.map (fun l -> l.Trim())

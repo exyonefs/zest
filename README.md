@@ -55,7 +55,7 @@
 
 - **Markdown posts** — Standard `.md` files with frontmatter support.
 
-- **Djot posts** — `.djot` files are rendered by **Zest.Djot**, an F# port of the reference [djot.lua](https://github.com/jgm/djot.lua) parser and HTML renderer. It is published as a standalone NuGet package, so the same engine can be consumed outside Zest. Djot attributes, footnotes, tables, fenced divs, math and smart punctuation all behave as in the reference implementation.
+- **Djot posts** — `.djot` and `.dj` files are rendered by **Zest.Djot**, an F# port of the reference [djot.lua](https://github.com/jgm/djot.lua) parser and HTML renderer (`.djot` is canonical; both suffixes take the same route). It is published as a standalone NuGet package, so the same engine can be consumed outside Zest. Djot attributes, footnotes, tables, fenced divs, math and smart punctuation all behave as in the reference implementation.
 
 - **Full Markdown syntax** — Parsing is backed by [Markdig](https://github.com/xoofx/markdig) (CommonMark + extensions): pipe tables, task lists, footnotes, auto-identifier heading anchors, autolinks, definition lists, figures, and raw inline HTML. Fenced code keeps its `language-*` class, which is the hand-off point for a client-side highlighter (highlight.js / Prism) injected from `_finalize.fsx`.
 
@@ -115,7 +115,7 @@ This is a blog post.
 
 ### Djot posts
 
-`.djot` files use the same `+++` frontmatter and are rendered by Zest.Djot:
+`.djot` files (and the equivalent `.dj` suffix) use the same `+++` frontmatter and are rendered by Zest.Djot:
 
 ```djot
 +++
@@ -442,7 +442,7 @@ Zest distinguishes two kinds of F# script. Only one of them becomes a page.
 | `*.zest.fsx`   | **Zest Pages** — F# script templates with routing semantics      | Compiled via `dotnet fsi`, then given a URL         |
 | `*.fsx`        | Ordinary F# scripts — **Zest does not route them**               | Ignored by discovery                                |
 | `*.md`         | Standard Markdown                                                | Rendered to HTML                                    |
-| `*.djot`       | Djot markup                                                      | Rendered by Zest.Djot                               |
+| `*.djot` / `*.dj` | Djot markup (both suffixes are equivalent)                    | Rendered by Zest.Djot                               |
 | `*.zess`       | Zess stylesheets (CSS superset)                                  | Compiled to `.css`                                  |
 | `*.toml`       | Configuration and data (no YAML)                                 | Parsed at build time                                |
 | `_config.toml` | **Site configuration** — project root only                       | Parsed before the build                             |

@@ -1,0 +1,6 @@
++++
+permalink = "/search/index.json"
+layout = "none"
+title = "Search Index"
++++
+{{ pages | searchIndex | safe }}

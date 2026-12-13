@@ -1,0 +1,14 @@
+{% extends "shell" %}
+
+{# 搜索页：索引在构建时写成静态 JSON，脚本只在本页按需加载。 #}
+{% block content %}
+<section class="search">
+  <h1 class="search__title">搜索手册</h1>
+  <p class="search__hint">在标题和正文中查找；输入多个词可缩小范围。</p>
+  <label class="search__label" for="search-input">关键词</label>
+  <input class="search__input" id="search-input" type="search" autocomplete="off" placeholder="例如：Zeta 过滤器">
+  <p class="search__status" id="search-status" role="status">正在准备索引…</p>
+  <ul class="search__results" id="search-results"></ul>
+</section>
+<script src="/assets/js/search.js" defer></script>
+{% endblock %}

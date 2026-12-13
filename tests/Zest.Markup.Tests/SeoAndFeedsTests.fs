@@ -45,6 +45,27 @@ module SeoAndFeedsTests =
         Assert.DoesNotContain("\r", xml)
 
     [<Fact>]
+    let RssXml_AbsoluteUpstreamUrl_IsRebasedOntoSite () =
+        let item: Feeds.FeedItem = { url = "https://legacy.example/p/hello?x=1"; title = "T"; date = "2026-08-02"; description = "d" }
+        let xml = Feeds.rssXml "/rss.xml" "en" "Site" "https://zest.example" "Desc" [| item |]
+        Assert.Contains("<link>https://zest.example/p/hello?x=1</link>", xml)
+        Assert.DoesNotContain("legacy.example", xml)
+
+    [<Fact>]
+    let AtomXml_AbsoluteUpstreamUrl_IsRebasedOntoSite () =
+        let item: Feeds.FeedItem = { url = "https://legacy.example/p/hello"; title = "T"; date = "2026-08-02"; description = "d" }
+        let xml = Feeds.atomXml "/atom.xml" "en" "Site" "https://zest.example" "Desc" "A" [| item |]
+        Assert.Contains("href=\"https://zest.example/p/hello\"", xml)
+        Assert.DoesNotContain("legacy.example", xml)
+
+    [<Fact>]
+    let SitemapXml_AbsoluteUpstreamUrl_IsRebasedOntoSite () =
+        let item: Feeds.SitemapItem = { url = "https://legacy.example/p/hello"; date = "2026-08-02"; priority = 0.5 }
+        let xml = Feeds.sitemapXml "https://zest.example" [| item |]
+        Assert.Contains("<loc>https://zest.example/p/hello</loc>", xml)
+        Assert.DoesNotContain("legacy.example", xml)
+
+    [<Fact>]
     let SitemapXml_ContainsUrlAndPriority () =
         let item: Feeds.SitemapItem = { url = "/a"; date = "2026-08-02"; priority = 0.8 }
         let items = [| item |]

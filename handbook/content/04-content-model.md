@@ -68,6 +68,7 @@ let resolveContentDir root config =
 | `.zest.fsx` | `ZestScript` | Zest Page → FSI 求值 → 套布局 |
 | `.fsx` | `FSharpScript` | **不路由**，仅可作 `_layouts/x.fsx` 或辅助脚本 |
 | `.md` / `.markdown` | `Markdown` / `MarkdownLong` | Markdown |
+| `.djot` / `.dj` | `Djot` / `DjotShort` | Djot，`isDjot` 判定，两者完全等价；`.djot` 是规范后缀 |
 | `.zeta` / `.njk` | `Zeta` / `Nunjucks` | Zeta 模板 |
 | `.html` / `.htm` | `Html` / `HtmlLong` | 原生通道：含 `{{`/`{%` 才渲染，否则原样复制 |
 | `.zess` | `Zess` | 资产，编译为同名 `.css`；`_` 前缀为 partial 不产物 |
@@ -88,6 +89,7 @@ let resolveContentDir root config =
 | `Layout` | `string option` | `layout` |
 | `Title` | `string option` | `title` |
 | `Permalink` | `string option` | `permalink` |
+| `Slug` | `string option` | `slug`（目录风格路径，拼接在页面所在目录之后） |
 | `Description` | `string option` | `description` |
 | `Date` / `Updated` | `DateTime option` | `date` / `updated` |
 | `Tags` | `string list` | `tags`、`tag`（可多次累加） |
@@ -191,6 +193,16 @@ PermalinkRouter.computePermalink permalink : string * string   // (url, outputPa
 | `""` / `"/"` | `/` | `index.html` |
 
 安全约束（`:41-53`）：含 `.`、`..` 段或控制字符 → 抛 `ArgumentException`，消息里带原始 permalink。**这是作者输入直接落到磁盘路径的唯一入口，不能放宽。**
+
+### `slug` 覆盖
+
+front matter 里的 `slug = "custom-path"` 替换由文件名派生的那一段；`permalink` 存在时优先于 `slug`。路径相对于文件所在目录，可以多段：
+
+```toml
+slug = "guides/install"   # content/posts/hello.dj → /posts/guides/install/
+```
+
+`PermalinkRouter.slugRoute` 复用 permalink 的段校验：`.`、`..` 和控制字符直接抛 `ArgumentException`，不会逃出输出目录。模板里的 `page.slug` 也取这个覆盖值。
 
 ### 默认路由
 

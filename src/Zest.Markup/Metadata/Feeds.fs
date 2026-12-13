@@ -43,6 +43,20 @@ module Feeds =
              .Replace("\"", "&quot;")
              .Replace("'", "&apos;")
 
+    /// Resolve a page URL against the site's own origin.
+    ///
+    /// Imported content can carry absolute URLs from an upstream host. A feed
+    /// is the site's feed: readers and crawlers must be sent to this domain,
+    /// so an absolute URL contributes only its path, query and fragment.
+    let private absoluteUrl (siteUrl: string) (url: string) =
+        let siteUrl = siteUrl.TrimEnd('/')
+        if String.IsNullOrEmpty url then siteUrl + "/"
+        elif url.StartsWith("/", StringComparison.Ordinal) then siteUrl + url
+        else
+            match Uri.TryCreate(url, UriKind.Absolute) with
+            | true, uri -> siteUrl + uri.PathAndQuery + uri.Fragment
+            | _ -> siteUrl + "/" + url
+
     /// Render a date as RFC 822 (RSS pubDate) using the invariant culture.
     let private rfc822 (d: DateTime) =
         d.ToString("ddd, dd MMM yyyy HH:mm:ss 'GMT'", Globalization.CultureInfo.InvariantCulture)
@@ -72,9 +86,7 @@ module Feeds =
                 match DateTime.TryParse(page.date) with
                 | true, d -> rfc822 d
                 | _ -> rfc822 DateTime.UtcNow
-            let fullUrl =
-                if page.url.StartsWith("/") then siteUrl.TrimEnd('/') + page.url
-                else page.url
+            let fullUrl = absoluteUrl siteUrl page.url
             appendLine sb ("    <item>")
             sb.AppendFormat("      <title>{0}</title>\n", xe page.title) |> ignore
             sb.AppendFormat("      <link>{0}</link>\n", xe fullUrl) |> ignore
@@ -115,9 +127,7 @@ module Feeds =
                 match DateTime.TryParse(page.date) with
                 | true, d -> d.ToString("yyyy-MM-ddTHH:mm:ssZ")
                 | _ -> DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
-            let fullUrl =
-                if page.url.StartsWith("/") then siteUrl.TrimEnd('/') + page.url
-                else page.url
+            let fullUrl = absoluteUrl siteUrl page.url
             appendLine sb ("  <entry>")
             sb.AppendFormat("    <title>{0}</title>\n", xe page.title) |> ignore
             sb.AppendFormat("    <link href=\"{0}\" />\n", xe fullUrl) |> ignore
@@ -137,9 +147,7 @@ module Feeds =
         appendLine sb ("""<?xml version="1.0" encoding="utf-8"?>""")
         appendLine sb ("""<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">""")
         for page in pages do
-            let fullUrl =
-                if page.url.StartsWith("/") then baseUrl.TrimEnd('/') + page.url
-                else page.url
+            let fullUrl = absoluteUrl baseUrl page.url
             let lastMod =
                 match DateTime.TryParse(page.date) with
                 | true, d -> d.ToString("yyyy-MM-dd")

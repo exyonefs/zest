@@ -23,7 +23,7 @@ title = "第 9 章 面向作者的 DSL：Zest.Markup"
 | `Primitives/Text.fs` | Primitives | `slugify` / `truncate` / `readingTime` / `wordCount` / `excerpt` | 否 `:10` |
 | `Primitives/Dates.fs` | Primitives | 日期格式化、`now`、URL 编解码 | 否 `:13` |
 | `Primitives/Sequences.fs` | Primitives | `range`/`repeat`/`urlJoin`/`sortBy`/`flatMap` 等 | 否 `:12` |
-| `Primitives/Values.fs` | Primitives | `md`/`djot`/`zess`/`js`/`jsonBlock`/`parseToml`/`parseYaml`/文件读写 | 否 |
+| `Primitives/Values.fs` | Primitives | `md`/`djot`/`zess`/`js`/`jsonBlock`/`parseToml`/文件读写（无 YAML） | 否 |
 | `Component/Components.fs` | Component | 表单组件、`container`/`card`/`alert`/`btn*` | 是 `:7` |
 | `Component/Compound.fs` | Component | `mediaObject`/`cardComponent`/`heroSection`/`cardGrid` | 是 `:7` |
 | `Query/Collections.fs` | Query | 站点页面查询、分页、分组 | 是 `:9` |
@@ -209,8 +209,8 @@ Values.jsonBlock (name: string) (data: obj) : string// :217  <script type="appli
 Values.dedent (text: string) : string               // :180
 Values.interp (template) (vars) / interpSafe        // :34 / :45   `{name}` 占位
 Values.readAllText / writeAllText / readAllLines    // :98 / :102 / :108
-Values.parseYaml / loadYaml / parseToml / loadToml  // :116 / :143 / :147 / :163
-Values.configGet key default cfg                    // :166
+Values.parseToml / loadToml                         // :115 / :131
+Values.configGet key default cfg                    // :134
 Values.switchStr / condStr / chainCond / choose     // :17-29
 Values.takeN / skipN / filterBy / mapBy / groupBy   // :58-69
 Values.intersperseStr / zipLists / sum / avg / minVal / maxVal  // :77-91
@@ -218,7 +218,7 @@ Values.intersperseStr / zipLists / sum / avg / minVal / maxVal  // :77-91
 
 `md`（`:185`）是 F# 侧写 Markdown 的唯一入口：`Authoring.md` → `Markdown.toHtml` → 用 `HtmlWriter.renderNode`（`:176`）转成字符串。所以内联 Markdown 与第 8 章共用同一条 Markdig 管线与 URL 消毒。
 
-`parseToml`/`parseYaml` 返回 `Map<string, string>`（扁平），**不是**嵌套结构；嵌套表会被压成点号键或丢层级，读复杂数据请用 `page`/`siteData` 提供的对象图。
+`parseToml` 返回 `Map<string, string>`（扁平），**不是**嵌套结构；嵌套表会被压成点号键或丢层级，读复杂数据请用 `page`/`siteData` 提供的对象图。
 
 ---
 
@@ -333,9 +333,9 @@ ContentGuard.debug fmt args / trace label value     // :46 / :51  写 stderr
 2. **`text` 会转义，`raw` 不转义**。`text`（`Dsl.fs:20`）走 `htmlEncode`；把用户输入喂给 `raw` 等于放弃转义。
 3. **`render` 只打印**（`:392`）：出现在脚本中间会**提前产出**内容，且顺序即 stdout 顺序。常规写法是最后一次性 `render [...]`。
 4. **不要同时 `open Zest.Compiler.Rendering`**（第 8 章 8.10 第 1 条）：`text`/`raw`/`divC`/`aC`/`img`/`br`/`title` 全部同名异义。
-5. **`Context` 数据是构建期快照**：`Collections` 的所有查询都读 `context.json`（第 7 章），`_prebuild.fsx` 之后新增/修改的页面不会出现在 `sitePages ()` 里。
+5. **`Context` 数据是构建期快照**：`Collections` 的所有查询都读 `context.json`（第 7 章），`_prebuild.fsx` 之后新增/修改的页面不会出现在 `sitePages ()` 里。每页的 `extras` 字典带出未识别的 front matter 键，可用 `p.extras.["cover"]` 或 `Collections.extraStr p "cover"` 读取（键不存在时返回 `""`）。
 6. **`t` 找不到时返回 key**（`DslSugar.fs:352`）：不会报错，所以错别字只会静默显示为键名。
-7. **`parseToml`/`parseYaml` 是扁平的 `Map<string,string>`**：嵌套结构会失真；复杂配置请走 `siteData` 或 hook 脚本。
+7. **`parseToml` 是扁平的 `Map<string,string>`**：嵌套结构会失真；复杂配置请走 `siteData` 或 hook 脚本。
 8. **Zess 是唯一的 CSS 预处理器**：`Zest.Markup` 不提供 `Stylesheet` / `InlineStyle` / `Scoper` / `Validator`，也没有 `stylesheet { }`。CSS 写 `.zess`，内联片段用 `Values.zess`。
 9. **`Values.zess` / `Values.djot` 与 `md` 同样先 dedent**：三引号字符串可以直接缩进。`Dsl.style` 只接收已经编译好的 CSS，不做语法处理。
 10. **`Values.md` 依赖 `Zest.Compiler.dll`**：只用 `Zest.Markup.dll` 的独立 FSI 场景（不经引擎 preamble）必须自己 `#r` 两份程序集，否则 `md` 在运行期 `TypeLoadException`（`Zest.Markup.fsproj:41-45`）。

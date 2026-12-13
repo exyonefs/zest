@@ -84,7 +84,7 @@ module PageEvaluator =
         match ext with
         | FileTypes.Markdown | FileTypes.MarkdownLong ->
             Markdown.toHtml bodyText
-        | FileTypes.Djot ->
+        | FileTypes.Djot | FileTypes.DjotShort ->
             Djot.toHtml bodyText
         | _ ->
             let lines =
@@ -146,6 +146,26 @@ module PageEvaluator =
             if fn.EndsWith(".zest") then fn.[..fn.Length - 6] else fn
         relPath, rawSlug
 
+    /// The route a page publishes at. A permalink is absolute and wins over
+    /// everything; otherwise a `slug` override is resolved relative to the
+    /// page's content directory, and a page without either falls back to the
+    /// filename-derived route.
+    let private resolveRoute (relPath: string) (slug: string) (meta: ContentMeta) : string * string =
+        match meta.Permalink with
+        | Some p when p.Length > 0 -> PermalinkRouter.computePermalink p
+        | _ ->
+            match meta.Slug with
+            | Some custom when not (String.IsNullOrWhiteSpace custom) ->
+                PermalinkRouter.slugRoute relPath custom
+            | _ -> PermalinkRouter.defaultRoute relPath slug
+
+    /// The slug exposed to templates as `page.slug`: the custom override when
+    /// present, otherwise the filename-derived slug.
+    let private resolveSlug (slug: string) (meta: ContentMeta) : string =
+        match meta.Slug with
+        | Some custom when not (String.IsNullOrWhiteSpace custom) -> custom.Trim('/')
+        | _ -> slug
+
     /// Copy front-matter-derived fields into the page data dictionary so
     /// Zeta templates can address `page.tags`, `page.categories`,
     /// `page.author`, and `page.updated` with native array/string values.
@@ -175,15 +195,13 @@ module PageEvaluator =
             let title =
                 meta.Title
                 |> Option.orElse (
-                    if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || ext = FileTypes.Djot then
+                    if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || FileTypes.isDjot ext then
                         let m = headingPattern.Match(bodyText)
                         if m.Success then Some(m.Groups.[1].Value.Trim()) else None
                     else None)
                 |> Option.defaultValue rawSlug
-            let url, outputPath =
-                match meta.Permalink with
-                | Some p when p.Length > 0 -> PermalinkRouter.computePermalink p
-                | _ -> PermalinkRouter.defaultRoute relPath slug
+            let url, outputPath = resolveRoute relPath slug meta
+            let pageSlug = resolveSlug slug meta
             let d = Dictionary<string, obj>()
             applyMetaFields d meta
             for kv in meta.Extra do d.[kv.Key] <- box kv.Value
@@ -192,7 +210,8 @@ module PageEvaluator =
                     Url        = url
                     OutputPath = outputPath
                     Title      = title
-                    Slug       = slug
+                    Slug       = pageSlug
+                    Extras     = meta.Extra
                     Tags       = meta.Tags
                     Categories = meta.Categories
                     Date       = meta.Date
@@ -229,10 +248,8 @@ module PageEvaluator =
             let meta = applyPageDefaults config filePath meta
             let slug = PermalinkRouter.slugify rawSlug
             let mergedData = buildPageData globalData meta
-            let url, outputPath =
-                match meta.Permalink with
-                | Some p when p.Length > 0 -> PermalinkRouter.computePermalink p
-                | _ -> PermalinkRouter.defaultRoute relPath slug
+            let url, outputPath = resolveRoute relPath slug meta
+            let pageSlug = resolveSlug slug meta
             Ok { ContentPage.empty with
                     SourcePath = filePath
                     Url = url
@@ -247,7 +264,8 @@ module PageEvaluator =
                     Date = meta.Date
                     Updated = meta.Updated
                     Draft = meta.Draft
-                    Slug = slug }
+                    Slug = pageSlug
+                    Extras = meta.Extra }
         with ex ->
             Error(sprintf "Failed to build page '%s': %s" filePath ex.Message)
 
@@ -279,10 +297,8 @@ module PageEvaluator =
                     let mergedData = buildPageData globalData meta
 
                     let finalPermalink = meta.Permalink
-                    let url, outputPath =
-                        match finalPermalink with
-                        | Some p when p.Length > 0 -> PermalinkRouter.computePermalink p
-                        | _                         -> PermalinkRouter.defaultRoute relPath slug
+                    let url, outputPath = resolveRoute relPath slug meta
+                    let pageSlug = resolveSlug slug meta
 
                     Ok { ContentPage.empty with
                             SourcePath   = filePath
@@ -305,7 +321,8 @@ module PageEvaluator =
                             Date         = meta.Date
                             Updated      = meta.Updated
                             Draft        = meta.Draft
-                            Slug         = slug }
+                            Slug         = pageSlug
+                            Extras       = meta.Extra }
                 | Error evalErr ->
                     eprintfn "[Zest] WARN: Script evaluation failed '%s': %s — falling back to Markdown mode" filePath evalErr
                     let title =
@@ -316,10 +333,8 @@ module PageEvaluator =
                         |> Option.defaultValue rawSlug
 
                     let layout = meta.Layout |> Option.defaultValue config.DefaultLayout
-                    let url, outputPath =
-                        match meta.Permalink with
-                        | Some p when p.Length > 0 -> PermalinkRouter.computePermalink p
-                        | _                         -> PermalinkRouter.defaultRoute relPath slug
+                    let url, outputPath = resolveRoute relPath slug meta
+                    let pageSlug = resolveSlug slug meta
 
                     let contentHtml =
                         match ext with
@@ -340,23 +355,22 @@ module PageEvaluator =
                             Date         = meta.Date
                             Updated      = meta.Updated
                             Draft        = meta.Draft
-                            Slug         = slug }
+                            Slug         = pageSlug
+                            Extras       = meta.Extra }
 
             else
                 let title =
                     meta.Title
                     |> Option.orElse (
-                        if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || ext = FileTypes.Djot then
+                        if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong || FileTypes.isDjot ext then
                             let m = headingPattern.Match(bodyText)
                             if m.Success then Some(m.Groups.[1].Value.Trim()) else None
                         else None)
                     |> Option.defaultValue rawSlug
 
                 let layout = meta.Layout |> Option.defaultValue config.DefaultLayout
-                let url, outputPath =
-                    match meta.Permalink with
-                    | Some p when p.Length > 0 -> PermalinkRouter.computePermalink p
-                    | _                         -> PermalinkRouter.defaultRoute relPath slug
+                let url, outputPath = resolveRoute relPath slug meta
+                let pageSlug = resolveSlug slug meta
 
                 let contentHtml =
                     match ext with
@@ -378,7 +392,8 @@ module PageEvaluator =
                         Date         = meta.Date
                         Updated      = meta.Updated
                         Draft        = meta.Draft
-                        Slug         = slug }
+                        Slug         = pageSlug
+                        Extras       = meta.Extra }
 
         with ex ->
             Error(sprintf "Failed to evaluate '%s': %s" filePath ex.Message)

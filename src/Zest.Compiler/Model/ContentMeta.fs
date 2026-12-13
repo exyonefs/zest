@@ -13,6 +13,10 @@ type ContentMeta = {
     Title:       string option
     /// Custom permalink override (e.g. "/about/")
     Permalink:   string option
+    /// Custom slug override — a path relative to the page's content
+    /// directory (e.g. "hello-world" or "guides/install"). Used only when
+    /// Permalink is absent.
+    Slug:        string option
     /// Content tags for classification and filtering
     Tags:        string list
     /// Content categories — kept separate from tags so templates and
@@ -46,6 +50,7 @@ module ContentMeta =
         Layout      = None
         Title       = None
         Permalink   = None
+        Slug        = None
         Tags        = []
         Categories  = []
         Date        = None
