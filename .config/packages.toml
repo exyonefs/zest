@@ -10,7 +10,7 @@
 # ZestZetaVersion. The CLI embeds this file as `zest.packages.toml`, so the
 # help banner shows the same value. Bump versions here, never in projects.
 
-version = "1.2.0"
-djot    = "0.2.2"
+version = "1.2.1"
+djot    = "0.2.3"
 zess    = "1.1.0"
 zeta    = "1.1.0"
