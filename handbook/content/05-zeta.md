@@ -4,9 +4,9 @@ title = "第 5 章 Zeta 模板引擎"
 
 # 第 5 章 Zeta 模板引擎
 
-**受众**：主题作者、需要改模板语法的维护者。
-**代码**：`src/Zest.Zeta/**`（9 个文件，独立 NuGet 包）；Zest 的布局/包含目录适配在 `src/Zest.Compiler/Templating/ZetaHost.fs`。
-**结论先行**：Zest 只有**一个**模板语言，没有 Nunjucks/Liquid 备选。`Nunjucks` 只是扩展名 `.njk` 的别名常量。
+**写给**：主题作者，以及要改模板语法的维护者。
+**代码**：`src/Zest.Zeta/**`（9 个文件，独立 NuGet 包）；Zest 这边的布局/包含目录适配在 `src/Zest.Compiler/Templating/ZetaHost.fs`。
+**先说结论**：Zest 只有**一个**模板语言，没有 Nunjucks 或 Liquid 的备选。`Nunjucks` 只是扩展名 `.njk` 的别名常量。
 
 ---
 
@@ -38,13 +38,13 @@ let clearCaches () : unit                                 // :107
 let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          // :115
 ```
 
-`buildContext` 是**扁平键转嵌套字典**的唯一入口：`"site.title"` → `{site:{title:...}}`；`"content"` 保持原样。所有 `PagePipeline`/`LayoutChain` 的上下文组装最终都经过它。
+`buildContext` 是**扁平键转嵌套字典**的唯一入口：`"site.title"` 变成 `{site:{title:...}}`，`"content"` 保持原样。`PagePipeline` 与 `LayoutChain` 组装上下文，最后都经过它。
 
 ### 线程模型
 
-`Engine` 的不可变部分是 `Tokenizer` + `Renderer`；可变槽只有 `loadFileFn`、`markdownFn`、`templateCache`，三者只在构建 setup 阶段写一次（文件头注释 `Engine.fs:12-15`）。因此 `Render` 可以被并行页面worker 调用。
+`Engine` 里不可变的是 `Tokenizer` 和 `Renderer`；可变槽只有 `loadFileFn`、`markdownFn`、`templateCache`，三者在构建 setup 阶段各写一次（文件头注释 `Engine.fs:12-15`）。所以 `Render` 可以被并行的页面 worker 调用。
 
-> 例外：`Evaluator.customFilters` 是**模块级可变字典**（`Engine.RegisterFilter` 直接写它，`Engine.fs:103`）。过滤器必须在并行渲染开始前注册完毕；运行期新增过滤器不是线程安全的。
+> 有一个例外：`Evaluator.customFilters` 是**模块级可变字典**（`Engine.RegisterFilter` 直接写它，`Engine.fs:103`）。过滤器必须在并行渲染开始前注册完；运行期再新增就不是线程安全的了。
 
 ---
 
@@ -60,11 +60,11 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
   └─ Result<string, ZetaError>
 ```
 
-关键实现细节：
+三处实现细节值得知道：
 
-- **零拷贝窗口**：块标签的 body 用 `TokenRange{Source;Start;Count}` 表示（`Renderer.fs:166-169`），body 是 `lazy`，`if/for/set/macro/break` 等不消费 body 的标签不会白渲染一次。
-- **`RenderEnv`**（`Renderer.fs:30-45`）携带：`Variables`、`LoadTemplate`、`ChildBlocks`、`BlockStack`、`Macros`、`Blocks`、`RenderMarkdown`、`LastLine`（错误行号）、`ControlFlow`（break/continue）。
-- **错误行号**：`Engine.Render` 用 `lastLine` ref 记录最后一次求值行，异常被包装成 `ZetaError.RuntimeError(msg, line)`（`Engine.fs:51/77-78`）。
+- **零拷贝窗口**：块标签的 body 用 `TokenRange{Source;Start;Count}` 表示（`Renderer.fs:166-169`），且是 `lazy` 的。`if/for/set/macro/break` 这类不消费 body 的标签，不会白渲染一遍。
+- **`RenderEnv`**（`Renderer.fs:30-45`）携带 `Variables`、`LoadTemplate`、`ChildBlocks`、`BlockStack`、`Macros`、`Blocks`、`RenderMarkdown`、`LastLine`（错误行号）、`ControlFlow`（break/continue）。
+- **错误行号**：`Engine.Render` 用 `lastLine` ref 记最后一次求值的行，异常被包成 `ZetaError.RuntimeError(msg, line)`（`Engine.fs:51/77-78`）。
 
 ---
 
@@ -78,7 +78,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 {# 单行注释 #}
 ```
 
-转义规则（`Renderer.fs:144-149`）：`SafeString` 原样输出；`string` 走 `HtmlEncode`；`null` 输出空串；其它类型 `toStr` 后**不转义**。所以 `{{ 123 }}` 安全，`{{ someObject }}` 的内容不做转义处理。
+转义规则（`Renderer.fs:144-149`）：`SafeString` 原样输出；`string` 走 `HtmlEncode`；`null` 输出空串；其它类型 `toStr` 之后**不转义**。因此 `{{ 123 }}` 是安全的，`{{ someObject }}` 的内容不经过转义处理。
 
 ### 条件
 
@@ -92,8 +92,8 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 {% endif %}
 ```
 
-- `elif` 与 `elseif` 都支持（`Renderer.fs:547`）。
-- 分支切分由 `splitIfBranches` 完成，嵌套 `if/for` 的 `elif/else` 不会被外层误切（`:531-534`）。
+- `elif` 和 `elseif` 都认（`Renderer.fs:547`）。
+- 分支切分由 `splitIfBranches` 完成，嵌套 `if/for` 里的 `elif/else` 不会被外层误切（`:531-534`）。
 
 ### 循环
 
@@ -121,7 +121,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 | `depth` / `depth0` | 嵌套层数 | ✅ |
 | `previtem` / `nextitem` | 前后元素 | ❌ |
 
-> `IList`（数组、`List<T>`）走带索引分支，全部字段可用；纯 `IEnumerable` 走单遍流式分支（`Renderer.fs:250-300`）。**给模板传数组，不要传懒序列**，否则 `loop.last` 之类的判断会静默失效。
+> `IList`（数组、`List<T>`）走带索引的分支，上表字段全可用；纯 `IEnumerable` 走单遍流式分支（`Renderer.fs:250-300`）。**给模板传数组，别传懒序列**，否则 `loop.last` 之类的判断会悄悄失效。
 
 ### 继承与块
 
@@ -135,8 +135,8 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 ```
 
 - `extends` 先加载父模板，父模板渲染时用 `ChildBlocks` 覆盖同名块（`Renderer.fs:306-351`）。
-- `{% block %}` 的自引用（`{{ block.super }}` 语义）由 `BlockStack` 支持；具体字段见 `Renderer.fs` 的 `BlockStack` 处理。
-- 继承深度上限 10（`Engine.fs:57`），超出返回 `Circular include/extends detected`。
+- `{% block %}` 的自引用（`{{ block.super }}` 语义）由 `BlockStack` 支持；具体字段见 `Renderer.fs` 里 `BlockStack` 的处理。
+- 继承深度上限 10（`Engine.fs:57`），超了返回 `Circular include/extends detected`。
 
 ### 包含
 
@@ -147,11 +147,11 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 
 解析顺序（`ZetaHost.candidatePaths`，`:55-76`）：
 
-1. 按原样写死的路径；
-2. 无已知扩展名时，依次追加 `.html` → `.zeta` → `.njk`；
-3. 上述规则再对每个已注册的搜索目录（`_layouts`、`_includes`，按注册顺序）重复。
+1. 先按写死的原样路径找；
+2. 没有已知扩展名时，依次追加 `.html` → `.zeta` → `.njk`；
+3. 上述规则再对每个已注册的搜索目录（`_layouts`、`_includes`，按注册顺序）重来一遍。
 
-安全边界：`ZetaPaths.resolveWithinRoot`（`Engine.fs:59`）拒绝逃出项目根的路径。
+路径检查：`ZetaPaths.resolveWithinRoot`（`Engine.fs:59`）拒绝逃出项目根的路径。
 
 ### 变量与作用域
 
@@ -160,8 +160,8 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 {% with a = 1, b = 2 %}...{% endwith %}   {# 块级作用域 #}
 ```
 
-- `{% set %}` 写入渲染上下文，**对后续兄弟节点可见**；`{% with %}` 内的 `set` 不外泄（`Renderer.fs:506-518`）。
-- ⚠️ 仓库根 `README.md` 写的是 `{% assign %}`，**实现里没有这个标签**；写 `assign` 会命中"未知标签静默忽略"分支（`Renderer.fs:523`），表现是"这段没输出、也没有报错"。
+- `{% set %}` 写进渲染上下文，**对后续兄弟节点可见**；`{% with %}` 里的 `set` 不会外泄（`Renderer.fs:506-518`）。
+- ⚠️ 仓库根 `README.md` 写的是 `{% assign %}`，**实现里没有这个标签**。写 `assign` 会命中「未知标签静默忽略」那条分支（`Renderer.fs:523`），表现是「这一段没输出，也没报错」。
 
 ### 宏
 
@@ -176,7 +176,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 {% from "macros.zeta" import card %}
 ```
 
-支持 `macro` / `call` / `import` / `from`（`Renderer.fs:393/417/445/462`），宏嵌套深度由 `MacroDepth` 限制。
+`macro` / `call` / `import` / `from` 都支持（`Renderer.fs:393/417/445/462`），宏嵌套深度由 `MacroDepth` 限制。
 
 ### 原样与 Markdown
 
@@ -187,7 +187,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 {% endmarkdown %}
 ```
 
-`{% markdown %}` 使用 `Engine.SetMarkdownRenderer` 注入的渲染器——构建期注入的是 `Markdown.toHtml`（`BuildRunner.fs:85`），因此站点内 Markdown 渲染规则统一（含 URL 消毒）。
+`{% markdown %}` 用的是 `Engine.SetMarkdownRenderer` 注入的渲染器。构建期注入的是 `Markdown.toHtml`（`BuildRunner.fs:85`），所以站内 Markdown 渲染规则是统一的，包括 URL 消毒。
 
 ### 其它
 
@@ -197,13 +197,13 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 | `{% break %}` / `{% continue %}` | 作用于最近一层 `for`（`ControlFlow` ref） |
 | `{# ... #}` | 注释，不输出 |
 
-**未知标签被静默忽略**（`Renderer.fs:523` 的 `| _ -> ()`，注释写着 "Zeta behavior"）。这是本章最重要的坑：拼错标签不会报错，只会少一段输出。
+**未知标签会被静默忽略**（`Renderer.fs:523` 的 `| _ -> ()`，注释写着 "Zeta behavior"）。这是本章最大的坑：标签拼错不报错，只是少一段输出。
 
 ---
 
 ## 5.4 变量模型
 
-模板能看到的变量由调用点决定，但键名是固定的：
+模板能看到哪些变量，由调用点决定；键名则是固定的：
 
 | 键 | 来源 | 可用位置 |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 | `<include 文件名>` | `PageStore.setIncludes` | 布局 |
 | `loop` | `for` 内建 | 循环体 |
 
-`pages` 中每个元素的可用字段由 `PageStore.pageToZetaDict` 决定；`page.tags` 是 **`string[]`**（不是 list），`page.categories` 是 `List<obj>`——这个不对称是刻意的，为了兼容模板里的 `for` 与 `join`（`LayoutChain.fs` 的 `renderNonFsx` 注释）。
+`pages` 里每个元素有哪些字段，由 `PageStore.pageToZetaDict` 决定。注意 `page.tags` 是 **`string[]`** 而不是 list，`page.categories` 是 `List<obj>`。这个不对称是有意保留的，为的是同时配合模板里的 `for` 和 `join`（见 `LayoutChain.fs` 中 `renderNonFsx` 的注释）。
 
 ---
 
@@ -237,11 +237,11 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 | 默认值 | `default`/`d` | 531 |
 | 日期 | `date` | 541 |
 
-调用形式：`{{ v | name(arg1, arg2) }}`；参数在 `args: obj[]` 中。
+调用形式：`{{ v | name(arg1, arg2) }}`，参数放在 `args: obj[]` 里。
 
 ### Zest 自定义（`Execution/ZetaFilters.fs:107-400`）
 
-这些是 Zest 在 Zeta 之上的语义扩展，由 `ZetaFilters.registerAllFilters`（`:91`）在构建期注册。以下为**完整清单**（行号即 `RegisterFilter` 调用行）：
+这些是 Zest 在 Zeta 之上加的语义，由 `ZetaFilters.registerAllFilters`（`:91`）在构建期注册。下面是**完整清单**，行号就是 `RegisterFilter` 调用所在行：
 
 | 过滤器 | 行 | 语义 |
 | --- | --- | --- |
@@ -266,13 +266,13 @@ let buildContext (pairs: (string * obj) seq) : IDictionary<string,obj>          
 | `searchIndex` | 356 | 生成客户端搜索索引 |
 | `pjaxScript` | 395 | 输出 PJAX 脚本片段 |
 
-另外 `_prebuild.fsx` 里的 `addFilter name spec` 会以**过滤器管线**形式注册（`:180-183`），spec 是一串已注册过滤器名，按顺序套用。
+另外，`_prebuild.fsx` 里的 `addFilter name spec` 按**过滤器管线**注册（`:180-183`），spec 是一串已注册过滤器名，按顺序套用。
 
 ### 注册自定义过滤器
 
 过滤器类型是 `ZetaFilter = obj -> string list -> obj`（`Zest.Zeta/Syntax/Tokens.fs`）。
 
-**① 脚本侧（推荐给站点作者）**：`_prebuild.fsx` 里的 `addFilter` 接收的是**管线规格字符串**，因为在 FSI 子进程里定义的 F# 函数无法跨进程传给宿主：
+**① 脚本侧（站点作者走这条）**：`_prebuild.fsx` 的 `addFilter` 收的是**管线规格字符串**。原因很实际：FSI 子进程里定义的 F# 函数传不回宿主进程。
 
 ```fsharp
 // _prebuild.fsx —— 注册一个把值大写并加叹号的过滤器
@@ -280,9 +280,9 @@ addFilter "shout" "upper"
 // 模板里：{{ 'hi' | shout }} → HI
 ```
 
-规格是**用 `|` 串联的过滤器名**，例如 `addFilter "shortTitle" "trim | truncate(20)"`（`ZetaFilters.fs:14` 的注释即给出 `"upper | trim"` 形式；解释器是宿主的 `applyPipeline`，`:183`）。
+规格就是**用 `|` 串起来的过滤器名**，比如 `addFilter "shortTitle" "trim | truncate(20)"`。`ZetaFilters.fs:14` 的注释给的是 `"upper | trim"` 这种形式；解释器是宿主的 `applyPipeline`（`:183`）。
 
-**② 宿主侧（推荐给编译器开发者）**：直接注册 F# 函数，可拿到 `args: string list`：
+**② 宿主侧（编译器开发者走这条）**：直接注册 F# 函数，能拿到 `args: string list`：
 
 ```fsharp
 ZetaHost.instance.RegisterFilter "shout" (fun v args ->
@@ -299,7 +299,7 @@ ZetaHost.instance.RegisterFilter "shout" (fun v args ->
 | `Tokenizer.tokenCache` | 模板文本 | `Engine.ClearCache()`（`:106-108`） |
 | `ZetaHost.searchDirs` | — | `clearSearchDirs()` |
 
-构建期在以下时机会清缓存：`build` 开始（`BuildRunner` 阶段 2）、`serve` 每次重建前（`DevServer` 的 `ZetaHost.clearCaches()`）、`--no-incremental`（`BuildDriver.forceRefresh`）。
+构建期的清理时机有三处：`build` 开始时（`BuildRunner` 阶段 2）、`serve` 每次重建前（`DevServer` 的 `ZetaHost.clearCaches()`）、`--no-incremental` 时（`BuildDriver.forceRefresh`）。
 
 ---
 
@@ -312,19 +312,19 @@ type ZetaError =
 // ToString(): "[Zeta] <msg> (line N)"  /  "Template not found: <name>"
 ```
 
-- `Render` 永不抛异常：所有异常都被包成 `RuntimeError`（`Engine.fs:78`）。
-- 布局渲染失败时 `LayoutChain.renderNonFsx` **不中断构建**：输出 `<!-- Template error: ... -->` 并写 stderr（`LayoutChain.fs:285-287`）。因此页面上出现这段注释就表示模板报错。
-- `NotFound` 只会在 `RenderFile` 直接读文件时出现；通过 `ZetaHost` 的 `include` 走 `Error "Template not found: ..."` 字符串。
+- `Render` 永不抛异常，所有异常都被包成 `RuntimeError`（`Engine.fs:78`）。
+- 布局渲染失败时，`LayoutChain.renderNonFsx` **不中断构建**：输出 `<!-- Template error: ... -->` 并写 stderr（`LayoutChain.fs:285-287`）。页面上出现这段注释，就说明模板报错了。
+- `NotFound` 只在 `RenderFile` 直接读文件时出现；走 `ZetaHost` 的 `include` 时，拿到的是 `Error "Template not found: ..."` 字符串。
 
 ---
 
 ## 5.8 注意事项
 
-1. **未知标签静默忽略**——拼错 `{% endfor %}` 这类闭合标签会得到 `Unclosed block tag` 错误，但拼错普通标签名则毫无提示。
-2. **没有 `{% assign %}`**，请用 `{% set %}`。
-3. **字符串自动转义，非字符串不转义**；拼 HTML 请用 `| safe`，但只在内容可信时使用。
-4. **`include` 的裸名会先查当前目录再查 `_layouts`/`_includes`**；同名文件存在时，显式路径永远优先。
+1. **未知标签静默忽略**。拼错 `{% endfor %}` 这类闭合标签会得到 `Unclosed block tag`；拼错普通标签名则一点提示都没有。
+2. **没有 `{% assign %}`**，用 `{% set %}`。
+3. **字符串自动转义，非字符串不转义**。拼 HTML 请用 `| safe`，且只在内容可信时用。
+4. **`include` 的裸名先查当前目录，再查 `_layouts`/`_includes`**；同名文件存在时，显式路径永远优先。
 5. **不要给模板传懒序列**，`loop.last`/`length` 会失效。
-6. **过滤器注册必须在并行渲染前完成**（`Evaluator.customFilters` 是全局可变字典）。
-7. **`page.tags` 是数组、`page.categories` 是 List**，写模板时别假设一致。
-8. **模板缓存键是路径 + mtime**：同一秒内改写文件可能不生效，构建期请依赖 `clearCaches` 而不是 mtime。
+6. **过滤器要在并行渲染前注册完**（`Evaluator.customFilters` 是全局可变字典）。
+7. **`page.tags` 是数组、`page.categories` 是 List**，写模板时别假设两者一致。
+8. **模板缓存键是路径加 mtime**：同一秒内改写文件可能不生效，构建期请依赖 `clearCaches`，别指望 mtime。

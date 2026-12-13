@@ -14,7 +14,7 @@
   <meta property="og:description" content="{{ page.description | default(site.description) }}">
   <meta property="og:url" content="{{ site.base_url }}{{ page.url }}">
   <meta name="twitter:card" content="summary">
-  <meta name="theme-color" content="#fbf9f5">
+  <meta name="theme-color" content="#f7f6f3">
   <link rel="canonical" href="{{ site.base_url }}{{ page.url }}">
   <link rel="stylesheet" href="/assets/css/style.css">
 </head>

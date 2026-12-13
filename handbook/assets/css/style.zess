@@ -1,29 +1,34 @@
 /* ===========================================================================
    手册样式表 —— Zess 源码（编成 assets/css/style.css）
    ---------------------------------------------------------------------------
+   Notion 风格：米色纸面、墨色正文、1px 细线，hover 只改变颜色，不做位移。
    1. 设计令牌     2. 基线         3. 顶栏
    4. 布局骨架     5. 侧边导航     6. 正文排版
-   7. 首页         8. 页脚         9. 响应式
+   7. 首页         8. 页脚         9. 搜索
+   10. 响应式      11. 减少动态效果
    =========================================================================== */
 
 /* -- 1. 设计令牌 ---------------------------------------------------------- */
 
-let ink          = #1b1a17
-let ink-soft     = #55524b
-let ink-faint    = #8a857c
-let paper        = #fbf9f5
-let paper-sunk   = #f3efe6
-let paper-card   = #ffffff
-let rule         = #e3ddd2
-let accent       = #9a3f1f
-let accent-soft  = #f7e9df
+let ink          = #37352f
+let ink-soft     = rgba(55, 53, 47, 0.65)
+let ink-faint    = rgba(55, 53, 47, 0.45)
+let paper        = #f7f6f3
+let page-white   = #ffffff
+let hover-grey   = #efedea
+let active-grey  = #e3e1db
+let hairline     = #e9e7e4
+let link-blue    = #2eaadc
 
-let font-body = system-ui, -apple-system, 'Segoe UI', 'Noto Sans SC', Roboto, 'Helvetica Neue', Arial, sans-serif
+let font-body = ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', Roboto, sans-serif
 let font-mono = ui-monospace, 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Liberation Mono', monospace
 
-let measure    = 47rem
+let measure    = 44.25rem
 let sidebar-w  = 15rem
-let shell-w    = 76rem
+let shell-w    = 68rem
+let radius-base = 4px
+let pill       = 999px
+let speed      = 150ms
 
 /* -- 2. 基线 -------------------------------------------------------------- */
 
@@ -31,6 +36,7 @@ let shell-w    = 76rem
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  border: 0;
 ]
 
 html [
@@ -43,28 +49,58 @@ body [
   color: ink;
   font-family: font-body;
   font-size: 1rem;
-  line-height: 1.75;
+  line-height: 1.6;
   overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 ]
 
+::selection [
+  background: rgba(46, 170, 220, 0.2);
+  color: ink;
+]
+
 a [
-  color: accent;
+  color: link-blue;
   text-decoration: none;
+  transition: color speed ease;
 ]
 
 a:hover [
   text-decoration: underline;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+]
+
+a:focus-visible, button:focus-visible [
+  outline: 2px solid link-blue;
+  outline-offset: 2px;
 ]
 
 strong, b [
-  font-weight: 650;
+  font-weight: 600;
 ]
 
 code, kbd, samp [
   font-family: font-mono;
   font-size: 0.875em;
+]
+
+img [
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: radius-base;
+]
+
+figure [
+  margin: 24px 0;
+]
+
+figcaption [
+  margin-top: 8px;
+  color: ink-faint;
+  font-size: 0.75rem;
+  line-height: 1.4;
 ]
 
 /* -- 3. 顶栏 -------------------------------------------------------------- */
@@ -74,44 +110,59 @@ code, kbd, samp [
   top: 0;
   z-index: 20;
   background: paper;
-  border-bottom: 1px solid rule;
-  backdrop-filter: saturate(180%);
+  border-bottom: 1px solid hairline;
 ]
 
 .header__inner [
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  max-width: shell-w;
-  margin: 0 auto;
-  padding: 0.9rem 1.5rem;
+  gap: 16px;
+  width: 100%;
+  padding: 12px 24px;
 ]
 
 .header__brand [
+  margin-left: -8px;
+  padding: 4px 8px;
+  border-radius: radius-base;
   color: ink;
-  font-size: 0.9375rem;
-  font-weight: 650;
+  font-size: 0.875rem;
+  font-weight: 600;
   letter-spacing: 0.01em;
+  transition: background-color speed ease;
 ]
 
 .header__brand:hover [
-  color: accent;
+  background: hover-grey;
+  color: ink;
   text-decoration: none;
 ]
 
 .header__links [
   display: flex;
-  gap: 1.25rem;
+  align-items: center;
+  gap: 4px;
+  margin-right: -8px;
   font-size: 0.8125rem;
-}
+]
 
 .header__links a [
+  padding: 4px 8px;
+  border-radius: radius-base;
   color: ink-soft;
+  line-height: 1.4;
+  transition: background-color speed ease, color speed ease;
 ]
 
 .header__links a:hover [
-  color: accent;
+  background: hover-grey;
+  color: ink;
+  text-decoration: none;
+]
+
+.header__links a:active [
+  background: active-grey;
 ]
 
 /* -- 4. 布局骨架 ---------------------------------------------------------- */
@@ -119,56 +170,50 @@ code, kbd, samp [
 .layout [
   display: grid;
   grid-template-columns: sidebar-w 1fr;
-  gap: 3rem;
+  gap: 48px;
+  min-height: calc(100vh - 10rem);
   max-width: shell-w;
   margin: 0 auto;
-  padding: 2.5rem 1.5rem 4rem;
-  align-items: start;
+  padding: 40px 24px 64px;
+  align-items: stretch;
 ]
 
 .main [
+  width: 100%;
   min-width: 0;
   max-width: measure;
+  margin: 0 auto;
 ]
 
 /* -- 5. 侧边导航 ---------------------------------------------------------- */
 
-/* The slot reserves the grid column; the nav itself is fixed so it cannot
-   drift or jitter while the document scrolls. The left offset mirrors the
-   centred shell: 1.5rem padding until the shell reaches its max width, then
-   the centred gutter. */
+/* 侧边栏固定，不随正文滚动；左侧偏移镜像居中的外壳，窄屏时退回页面内边距。 */
 .sidebar-slot [
   width: sidebar-w;
+  border-right: 1px solid hairline;
 ]
 
 .sidebar [
-  position: fixed;
-  top: 5rem;
-  left: 1.5rem;
+  position: sticky;
+  top: 80px;
   width: sidebar-w;
-  max-height: calc(100vh - 6rem);
+  max-height: calc(100vh - 96px);
   overflow-y: auto;
   font-size: 0.875rem;
 ]
 
-@media (min-width: 1216px) [
-  .sidebar [
-    left: calc((100vw - 76rem) / 2 + 1.5rem);
-  ]
-]
-
 .sidebar__label [
-  margin-bottom: 0.75rem;
+  margin-bottom: 8px;
+  padding-left: 8px;
   color: ink-faint;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 ]
 
 .sidebar__list [
   list-style: none;
-  border-left: 1px solid rule;
 ]
 
 .sidebar__item [
@@ -177,161 +222,181 @@ code, kbd, samp [
 
 .sidebar__link [
   display: flex;
-  gap: 0.5rem;
-  margin-left: -1px;
-  padding: 0.35rem 0.75rem;
-  border-left: 2px solid transparent;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: radius-base;
   color: ink-soft;
-  line-height: 1.45;
+  line-height: 1.6;
+  transition: background-color speed ease, color speed ease;
 ]
 
 .sidebar__link:hover [
+  background: hover-grey;
   color: ink;
   text-decoration: none;
-  border-left-color: rule;
 ]
 
 .sidebar__link--current [
-  color: accent;
-  background: accent-soft;
-  border-left-color: accent;
-  font-weight: 600;
-]
-
-.sidebar__num [
-  flex: 0 0 1.1rem;
-  padding-top: 0.15em;
-  color: ink-faint;
-  font-family: font-mono;
-  font-size: 0.6875rem;
-  text-align: right;
+  background: hover-grey;
+  color: ink;
+  font-weight: 500;
 ]
 
 .sidebar__link--current .sidebar__num [
-  color: accent;
+  color: ink-soft;
+]
+
+.sidebar__num [
+  flex: 0 0 1.2rem;
+  color: ink-faint;
+  font-family: font-mono;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  text-align: right;
 ]
 
 /* -- 6. 正文排版 ---------------------------------------------------------- */
 
 .doc__body h1 [
-  margin-bottom: 1.25rem;
-  font-size: 1.875rem;
-  font-weight: 680;
-  line-height: 1.25;
+  margin-bottom: 24px;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
   letter-spacing: -0.01em;
 ]
 
 .doc__body h2 [
-  margin-top: 2.75rem;
-  margin-bottom: 1rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid rule;
-  font-size: 1.375rem;
-  font-weight: 650;
+  margin-top: 48px;
+  margin-bottom: 8px;
+  font-size: 1.5rem;
+  font-weight: 600;
   line-height: 1.3;
 ]
 
 .doc__body h3 [
-  margin-top: 1.9rem;
-  margin-bottom: 0.6rem;
-  font-size: 1.0625rem;
-  font-weight: 640;
+  margin-top: 32px;
+  margin-bottom: 4px;
+  font-size: 1.25rem;
+  font-weight: 500;
   line-height: 1.4;
 ]
 
 .doc__body h4 [
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
-  color: ink-soft;
-  font-size: 0.9375rem;
-  font-weight: 640;
+  margin-top: 24px;
+  margin-bottom: 4px;
+  color: ink;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
 ]
 
 .doc__body p [
-  margin: 0.9rem 0;
+  margin: 8px 0;
 ]
 
 .doc__body ul, .doc__body ol [
-  margin: 0.9rem 0;
-  padding-left: 1.4rem;
+  margin: 8px 0;
+  padding-left: 24px;
 ]
 
 .doc__body li [
-  margin: 0.3rem 0;
+  margin: 4px 0;
 ]
 
 .doc__body li > ul, .doc__body li > ol [
-  margin: 0.3rem 0;
+  margin: 4px 0;
 ]
 
-.doc__body blockquote [
-  margin: 1.25rem 0;
-  padding: 0.25rem 0 0.25rem 1rem;
-  border-left: 3px solid accent;
+/* 引用、note 与 callout 共用同一套浅灰提示块，不额外引入第二种强调色。 */
+.doc__body blockquote, .doc__body .note, .doc__body .callout [
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-radius: radius-base;
+  background: hover-grey;
   color: ink-soft;
+  font-size: 0.875rem;
+  line-height: 1.6;
 ]
 
 .doc__body blockquote p [
-  margin: 0.35rem 0;
+  margin: 4px 0;
+]
+
+.doc__body blockquote > :first-child, .doc__body .note > :first-child, .doc__body .callout > :first-child [
+  margin-top: 0;
+]
+
+.doc__body blockquote > :last-child, .doc__body .note > :last-child, .doc__body .callout > :last-child [
+  margin-bottom: 0;
 ]
 
 .doc__body hr [
   height: 0;
-  margin: 2.5rem 0;
+  margin: 48px 0;
   border: 0;
-  border-top: 1px solid rule;
+  border-top: 1px solid hairline;
 ]
 
-/* 行内代码：轻底色 + 细边框，避免与正文混淆 */
+/* 行内代码：浅灰底，不加边框。 */
 .doc__body :not(pre) > code [
-  padding: 0.1em 0.35em;
-  border: 1px solid rule;
-  border-radius: 4px;
-  background: paper-sunk;
-  color: #6b3418;
-  font-size: 0.85em;
+  padding: 0.15em 0.35em;
+  border-radius: radius-base;
+  background: hover-grey;
+  color: ink;
+  font-size: 0.875em;
 ]
 
+/* 代码块：白色页面浮在纸面上，只用 1px 细线分隔。 */
 .doc__body pre [
-  margin: 1.25rem 0;
-  padding: 1rem 1.15rem;
+  margin: 16px 0;
+  padding: 16px;
   overflow-x: auto;
-  border: 1px solid rule;
-  border-radius: 6px;
-  background: paper-sunk;
+  border: 1px solid hairline;
+  border-radius: radius-base;
+  background: page-white;
   line-height: 1.6;
+  tab-size: 2;
 ]
 
 .doc__body pre code [
   padding: 0;
-  border: 0;
+  border-radius: 0;
   background: transparent;
   color: ink;
-  font-size: 0.8125rem;
-]
-
-/* 表格：宽表横向滚动，不撑破正文栏 */
-.doc__body table [
-  display: block;
-  width: 100%;
-  margin: 1.5rem 0;
-  overflow-x: auto;
-  border-collapse: collapse;
   font-size: 0.875rem;
 ]
 
+.doc__body table [
+  display: block;
+  width: 100%;
+  margin: 24px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.6;
+]
+
+.doc__body caption [
+  padding-bottom: 8px;
+  color: ink-faint;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: left;
+]
+
 .doc__body th [
-  padding: 0.5rem 0.75rem;
-  border-bottom: 2px solid rule;
-  background: paper-sunk;
-  font-weight: 640;
+  padding: 8px 12px;
+  border: 1px solid hairline;
+  background: hover-grey;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
 ]
 
 .doc__body td [
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid rule;
+  padding: 8px 12px;
+  border: 1px solid hairline;
   vertical-align: top;
 ]
 
@@ -339,58 +404,118 @@ code, kbd, samp [
   white-space: nowrap;
 ]
 
-.doc__body tr:hover td [
-  background: paper;
+.doc__body dl [
+  margin: 16px 0;
+]
+
+.doc__body dt [
+  font-weight: 600;
+]
+
+.doc__body dd [
+  margin: 4px 0 0;
+  color: ink-soft;
+]
+
+.doc__body sup [
+  font-size: 0.75em;
+  line-height: 0;
+]
+
+.doc__body mark [
+  padding: 0 0.1em;
+  border-radius: 2px;
+  background: rgba(46, 170, 220, 0.18);
+  color: inherit;
+]
+
+.doc__body .lead [
+  color: ink-soft;
+  font-size: 1.25rem;
+  line-height: 1.6;
+]
+
+/* 任务列表：不依赖额外标记，用伪元素画一个 12px 的方框。 */
+.doc__body li.checked, .doc__body li.unchecked [
+  position: relative;
+  padding-left: 24px;
+  list-style: none;
+]
+
+.doc__body li.checked:before, .doc__body li.unchecked:before [
+  position: absolute;
+  top: 0.45em;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 1px solid ink-faint;
+  border-radius: 2px;
+  content: "";
+]
+
+.doc__body li.checked:before [
+  border-color: link-blue;
+  background: link-blue;
+  color: page-white;
+  content: "✓";
+  font-size: 0.625rem;
+  line-height: 12px;
+  text-align: center;
 ]
 
 .doc__foot [
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 16px;
   flex-wrap: wrap;
-  margin-top: 3.5rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid rule;
-  font-size: 0.8125rem;
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid hairline;
+  font-size: 0.75rem;
+  line-height: 1.4;
+]
+
+.doc__back [
+  color: ink-soft;
 ]
 
 .doc__source [
   color: ink-faint;
 ]
 
-/* -- 7. 首页 -------------------------------------------------------------- */
-
-.hero [
-  padding-bottom: 1.75rem;
-  border-bottom: 1px solid rule;
+.doc__back:hover, .doc__source:hover [
+  color: link-blue;
+  text-decoration: none;
 ]
 
+/* -- 7. 首页 -------------------------------------------------------------- */
+
 .hero__eyebrow [
-  color: accent;
+  color: ink-faint;
   font-family: font-mono;
-  font-size: 0.6875rem;
-  letter-spacing: 0.16em;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 ]
 
 .hero__title [
-  margin-top: 0.7rem;
-  font-size: 2.25rem;
-  font-weight: 700;
+  margin-top: 8px;
+  font-size: 2rem;
+  font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 ]
 
 .hero__lead [
   max-width: 38rem;
-  margin-top: 0.9rem;
+  margin-top: 12px;
   color: ink-soft;
-  font-size: 1.0625rem;
-  line-height: 1.7;
+  font-size: 1rem;
+  line-height: 1.6;
 ]
 
 .hero__meta [
-  margin-top: 1.1rem;
+  margin-top: 16px;
   color: ink-faint;
   font-family: font-mono;
   font-size: 0.75rem;
@@ -403,27 +528,29 @@ code, kbd, samp [
 ]
 
 .home__intro [
-  margin-top: 1.75rem;
+  margin-top: 32px;
 ]
 
 .home__intro p [
-  margin: 0.75rem 0;
-  color: ink-soft;
+  margin: 12px 0;
 ]
 
 .home__intro ul [
-  margin: 0.75rem 0;
-  padding-left: 1.4rem;
-  color: ink-soft;
+  margin: 12px 0;
+  padding-left: 24px;
+]
+
+.home__intro li [
+  margin: 4px 0;
 ]
 
 .cards [
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-  margin-top: 2.25rem;
+  gap: 12px;
+  margin-top: 48px;
   list-style: none;
-}
+]
 
 .card [
   margin: 0;
@@ -432,16 +559,16 @@ code, kbd, samp [
 .card__link [
   display: block;
   height: 100%;
-  padding: 1rem 1.15rem;
-  border: 1px solid rule;
-  border-radius: 6px;
-  background: paper-card;
+  padding: 16px;
+  border: 1px solid hairline;
+  border-radius: radius-base;
+  background: page-white;
   color: ink;
+  transition: background-color speed ease;
 ]
 
 .card__link:hover [
-  border-color: accent;
-  background: accent-soft;
+  background: hover-grey;
   text-decoration: none;
 ]
 
@@ -449,42 +576,43 @@ code, kbd, samp [
   display: block;
   color: ink-faint;
   font-family: font-mono;
-  font-size: 0.6875rem;
-  letter-spacing: 0.1em;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
 ]
 
 .card__title [
   display: block;
-  margin-top: 0.3rem;
-  font-size: 0.9375rem;
-  font-weight: 640;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.4;
 ]
 
 .card__summary [
   display: block;
-  margin-top: 0.4rem;
+  margin-top: 4px;
   color: ink-soft;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.6;
 ]
 
 /* -- 8. 页脚 -------------------------------------------------------------- */
 
 .footer [
-  border-top: 1px solid rule;
-}
+  border-top: 1px solid hairline;
+]
 
 .footer__inner [
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 16px;
   flex-wrap: wrap;
   max-width: shell-w;
   margin: 0 auto;
-  padding: 1.5rem 1.5rem 3rem;
+  padding: 24px 24px 48px;
   color: ink-faint;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
 ]
 
 .footer__text [
@@ -495,20 +623,127 @@ code, kbd, samp [
   color: ink-soft;
 ]
 
+.footer__text a:hover [
+  color: link-blue;
+  text-decoration: none;
+]
+
 .footer code [
   font-size: 0.75rem;
 ]
 
-/* -- 9. 响应式 ------------------------------------------------------------ */
+/* -- 9. 搜索 -------------------------------------------------------------- */
+
+.search__title [
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+]
+
+.search__hint [
+  margin: 0 0 24px;
+  color: ink-soft;
+  font-size: 0.875rem;
+]
+
+.search__label [
+  display: block;
+  margin-bottom: 4px;
+  color: ink-soft;
+  font-size: 0.75rem;
+  font-weight: 500;
+]
+
+.search__input [
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: ink;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.6;
+  transition: border-color speed ease;
+]
+
+.search__input::placeholder [
+  color: rgba(55, 53, 47, 0.6);
+  opacity: 1;
+]
+
+.search__input:focus [
+  outline: none;
+  border-bottom-color: hairline;
+]
+
+.search__status [
+  min-height: 1.4em;
+  margin: 12px 0 0;
+  color: ink-faint;
+  font-size: 0.75rem;
+]
+
+.search__results [
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+]
+
+.search__result [
+  padding: 12px 8px;
+  border-bottom: 1px solid hairline;
+  border-radius: radius-base radius-base 0 0;
+  transition: background-color speed ease;
+]
+
+.search__result:hover [
+  background: hover-grey;
+]
+
+.search__link [
+  display: block;
+  color: ink;
+]
+
+.search__link:hover [
+  text-decoration: none;
+]
+
+.search__result-title [
+  display: block;
+  color: link-blue;
+  font-weight: 500;
+]
+
+.search__snippet [
+  display: block;
+  margin-top: 4px;
+  color: ink-soft;
+  font-size: 0.875rem;
+  line-height: 1.6;
+]
+
+.search mark [
+  padding: 0 0.1em;
+  border-radius: 2px;
+  background: rgba(46, 170, 220, 0.18);
+  color: inherit;
+]
+
+/* -- 10. 响应式 ----------------------------------------------------------- */
 
 @media (max-width: 900px) [
   .layout [
     display: block;
-    padding: 1.5rem 1.25rem 3rem;
+    padding: 24px 20px 48px;
   ]
 
   .sidebar-slot [
     width: auto;
+    border-right: 0;
   ]
 
   .sidebar [
@@ -517,42 +752,39 @@ code, kbd, samp [
     width: auto;
     max-height: none;
     overflow: visible;
-    margin-bottom: 2rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid rule;
+    margin-bottom: 32px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid hairline;
+  ]
+
+  .sidebar__label [
+    padding-left: 0;
   ]
 
   .sidebar__list [
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
-    border-left: 0;
-  }
+    gap: 4px;
+  ]
 
   .sidebar__link [
-    gap: 0.4rem;
-    margin-left: 0;
-    padding: 0.25rem 0.65rem;
-    border: 1px solid rule;
-    border-radius: 999px;
+    gap: 4px;
+    padding: 4px 12px;
+    border: 1px solid hairline;
+    border-radius: pill;
     font-size: 0.8125rem;
   ]
 
-  .sidebar__link:hover [
-    border-color: rule;
-  ]
-
   .sidebar__link--current [
-    border-color: accent;
+    border-color: hairline;
   ]
 
   .sidebar__num [
-    padding-top: 0;
     text-align: left;
   ]
 
   .hero__title [
-    font-size: 1.75rem;
+    font-size: 1.5rem;
   ]
 
   .cards [
@@ -562,86 +794,29 @@ code, kbd, samp [
   .doc__body h1 [
     font-size: 1.5rem;
   ]
+
+  .doc__body h2 [
+    font-size: 1.25rem;
+  ]
+
+  .doc__body h3 [
+    font-size: 1rem;
+  ]
+
+  .footer__inner [
+    padding: 24px 20px 32px;
+  ]
 ]
 
-/* -- 10. 搜索 ------------------------------------------------------------ */
+/* -- 11. 减少动态效果 ----------------------------------------------------- */
 
-.search [
-  max-width: 46rem;
-]
+@media (prefers-reduced-motion: reduce) [
+  html [
+    scroll-behavior: auto;
+  ]
 
-.search__title [
-  margin: 0 0 0.5rem;
-  font-size: 1.75rem;
-]
-
-.search__hint [
-  margin: 0 0 1.25rem;
-  color: ink-soft;
-]
-
-.search__label [
-  display: block;
-  margin-bottom: 0.35rem;
-  color: ink-soft;
-  font-size: 0.8125rem;
-]
-
-.search__input [
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0.7rem 0.9rem;
-  border: 1px solid rule;
-  border-radius: 0.5rem;
-  background: paper-card;
-  color: ink;
-  font: inherit;
-]
-
-.search__input:focus [
-  outline: 2px solid accent;
-  outline-offset: 1px;
-]
-
-.search__status [
-  min-height: 1.4em;
-  margin: 0.75rem 0 0;
-  color: ink-faint;
-  font-size: 0.8125rem;
-]
-
-.search__results [
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
-]
-
-.search__result [
-  padding: 0.85rem 0;
-  border-bottom: 1px solid rule;
-]
-
-.search__link [
-  display: block;
-  color: ink;
-]
-
-.search__result-title [
-  display: block;
-  color: accent;
-  font-weight: 600;
-]
-
-.search__snippet [
-  display: block;
-  margin-top: 0.25rem;
-  color: ink-soft;
-  font-size: 0.875rem;
-  line-height: 1.6;
-]
-
-.search mark [
-  padding: 0 0.1em;
-  background: accent-soft;
-  color: inherit;
+  * [
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  ]
 ]

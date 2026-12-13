@@ -27,7 +27,7 @@ summary = "BuildRunner 的十四个阶段：内容管线、布局链、增量缓
 n = 4
 title = "内容模型：目录、元数据与路由"
 url = "/04-content-model/"
-summary = "什么文件会变成页面、页面叫什么、放在哪、元数据从哪来——站点契约所在。"
+summary = "什么文件会变成页面、页面叫什么、放在哪、元数据从哪来——站点的根规则都在这一章。"
 
 [[items]]
 n = 5
@@ -57,7 +57,7 @@ summary = "节点树 DSL、HTML 写出与格式化、Markdown 渲染与页面构
 n = 9
 title = "面向作者的 DSL：Zest.Markup"
 url = "/09-markup-dsl/"
-summary = "元素助手、Stylesheet、Collections、Seo 与 Feeds，字符串即页面。"
+summary = "元素助手、Collections、Seo 与 Feeds，字符串即页面。"
 
 [[items]]
 n = 10
@@ -69,7 +69,7 @@ summary = "以 Starter 的真实文件为范例，讲清页面脚本、布局、
 n = 11
 title = "配置全表：_config.toml"
 url = "/11-configuration/"
-summary = "_config.toml 的全部键位、优先级，以及每个键最终落到哪个字段。"
+summary = "_config.toml 的全部键位、优先级，以及每个键最终写进哪个字段。"
 
 [[items]]
 n = 12
