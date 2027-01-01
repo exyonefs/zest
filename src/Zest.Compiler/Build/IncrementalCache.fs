@@ -33,9 +33,17 @@ module IncrementalCache =
     // v4: TSV fields are escaped (paths may contain tabs/commas) and a header
     //     token carries an inputs signature so config/data/locale changes
     //     invalidate the whole cache.
-    let private CACHE_FORMAT_VERSION = 4
-    let private cacheFilePath (outputDir: string) = Path.Combine(outputDir, ".zest-cache.log")
-    let private depsFilePath  (outputDir: string) = Path.Combine(outputDir, ".zest-deps.log")
+    let private CACHE_FORMAT_VERSION = 6
+    let private cacheDirectory (projectRoot: string) =
+        Path.Combine(projectRoot, ".zest", "cache", "v1")
+    let private cacheFilePath (projectRoot: string) =
+        Path.Combine(cacheDirectory projectRoot, "pages.log")
+    let private depsFilePath (projectRoot: string) =
+        Path.Combine(cacheDirectory projectRoot, "dependencies.log")
+    let private blobsDirectory (projectRoot: string) =
+        Path.Combine(cacheDirectory projectRoot, "blobs")
+    let private blobPath (projectRoot: string) (digest: string) =
+        Path.Combine(blobsDirectory projectRoot, digest)
 
     // Section markers inside .zest-deps.log. The template index shares the file
     // with the dependency graph to keep the output directory uncluttered.
@@ -132,6 +140,7 @@ module IncrementalCache =
         Mtime: DateTime
         OutputPath: string
         ContentHash: string
+        OutputHash: string
     }
 
     let internal buildCache = ConcurrentDictionary<string, CacheEntry>()
@@ -190,6 +199,19 @@ module IncrementalCache =
     // File.Move(tmp, path, overwrite: true) on .NET 6+ to avoid the
     // delete-then-move race window. If the write step fails, the function
     // returns early without touching the existing cache file.
+    let private writeBytesAtomic (path: string) (bytes: byte[]) : bool =
+        let tmp = path + ".tmp-" + Guid.NewGuid().ToString("N")
+        try
+            let dir = Path.GetDirectoryName path
+            if not (String.IsNullOrEmpty dir) then Directory.CreateDirectory(dir) |> ignore
+            File.WriteAllBytes(tmp, bytes)
+            File.Move(tmp, path, overwrite = true)
+            true
+        with ex ->
+            eprintfn "[Zest] WARN: failed to write %s: %s" path ex.Message
+            try if File.Exists tmp then File.Delete tmp with _ -> ()
+            false
+
     let private atomicWrite (path: string) (write: StreamWriter -> unit) : bool =
         let tmp = path + ".tmp"
         let mutable ok = false
@@ -310,8 +332,8 @@ module IncrementalCache =
 
     // ── Load / save ──
 
-    let private loadPageCache (outputDir: string) =
-        let path = cacheFilePath outputDir
+    let private loadPageCache (projectRoot: string) =
+        let path = cacheFilePath projectRoot
         if File.Exists path then
             try
                 use reader = new StreamReader(path, Text.Encoding.UTF8)
@@ -320,14 +342,15 @@ module IncrementalCache =
                 while line <> null do
                     if not (line.StartsWith("#")) then
                         let parts = line.Split([|'\t'|])
-                        if parts.Length >= 4 then
+                        if parts.Length >= 5 then
                             let srcPath = unescapeField parts.[0]
                             match Int64.TryParse(parts.[1]) with
                             | true, ticks when File.Exists(srcPath) ->
                                 buildCache.[srcPath] <-
                                     { Mtime = DateTime(ticks, DateTimeKind.Utc)
                                       OutputPath = unescapeField parts.[2]
-                                      ContentHash = parts.[3] }
+                                      ContentHash = parts.[3]
+                                      OutputHash = parts.[4] }
                             | _ -> ()
                     line <- reader.ReadLine()
             with ex ->
@@ -337,8 +360,8 @@ module IncrementalCache =
     /// dependency graph from their sections. Returns false when the template
     /// section is absent, which callers treat as "template changes cannot be
     /// detected".
-    let private loadDependencyFile (outputDir: string) : bool =
-        let depsPath = depsFilePath outputDir
+    let private loadDependencyFile (projectRoot: string) : bool =
+        let depsPath = depsFilePath projectRoot
         if not (File.Exists depsPath) then false
         else
             try
@@ -380,20 +403,20 @@ module IncrementalCache =
     /// the header by `saveCache` so the next build can detect a config/data/
     /// locale change.
     let private inputsSignatureRef = ref ""
+    let private activeInputsSignatureRef = ref ""
+    let private activeProjectRootRef = ref ""
 
-    let internal loadCache (outputDir: string) (templates: (string * string) list) (inputsSignature: string) =
-        // Clean up legacy cache files from older Zest versions
-        // (.json from v0, .toml from transitional naming, and bare files).
-        for oldSuffix in [ ".json"; ".toml"; "" ] do
-            for baseName in [ ".zest-cache"; ".zest-deps" ] do
-                let oldPath = Path.Combine(outputDir, baseName + oldSuffix)
-                try if File.Exists(oldPath) then File.Delete(oldPath)
-                with _ -> ()
-
+    let internal loadCache (projectRoot: string) (templates: (string * string) list) (inputsSignature: string) =
         inputsSignatureRef := inputsSignature
+        // A long-running serve process keeps the page map between builds. The
+        // on-disk header is only consulted when loading, so an in-process
+        // config/data change must invalidate that resident map explicitly.
+        if not buildCache.IsEmpty &&
+           ((!activeProjectRootRef <> projectRoot) || (!activeInputsSignatureRef <> inputsSignature)) then
+            clearCache ()
 
         if buildCache.IsEmpty then
-            let path = cacheFilePath outputDir
+            let path = cacheFilePath projectRoot
             let header =
                 if File.Exists path then
                     try
@@ -429,8 +452,8 @@ module IncrementalCache =
                     eprintfn "[Zest] Site config/data changed — forcing full rebuild."
                     clearCache ()
                 else
-                    loadPageCache outputDir
-                    let templatesLoaded = loadDependencyFile outputDir
+                    loadPageCache projectRoot
+                    let templatesLoaded = loadDependencyFile projectRoot
                     if not templatesLoaded && not buildCache.IsEmpty then
                         // Without the template index, a template edit could go
                         // unnoticed. Rebuild everything rather than serve a
@@ -446,32 +469,36 @@ module IncrementalCache =
         if reconcileTemplates templates then
             eprintfn "[Zest] Template dependencies unknown — forcing full rebuild."
             clearCache ()
+        activeInputsSignatureRef := inputsSignature
+        activeProjectRootRef := projectRoot
 
     /// Save the persistent cache (atomic write, stale entries pruned).
     /// Dirty flags are cleared only after a successful write, so a failed write
     /// is retried on the next build instead of being silently dropped.
-    let internal saveCache (outputDir: string) =
+    let internal saveCache (projectRoot: string) =
         let engSig = engineSignature ()
         let header =
             sprintf "# zest-cache v%d | engine=%s | ver=%d | inputs=%s"
                 CACHE_FORMAT_VERSION engSig CACHE_FORMAT_VERSION (!inputsSignatureRef)
         lock sigLock (fun () -> lastWrittenSig <- engSig)
+        Directory.CreateDirectory(cacheDirectory projectRoot) |> ignore
 
         if !cacheDirty then
             let wrote =
-                atomicWrite (cacheFilePath outputDir) (fun writer ->
+                atomicWrite (cacheFilePath projectRoot) (fun writer ->
                     writer.WriteLine(header)
                     for kv in buildCache do
                         if File.Exists(kv.Key) then
                             writer.Write(escapeField kv.Key); writer.Write('\t')
                             writer.Write(kv.Value.Mtime.Ticks); writer.Write('\t')
                             writer.Write(escapeField kv.Value.OutputPath); writer.Write('\t')
-                            writer.WriteLine(kv.Value.ContentHash))
+                            writer.Write(kv.Value.ContentHash); writer.Write('\t')
+                            writer.WriteLine(kv.Value.OutputHash))
             if wrote then cacheDirty := false
 
         if !depsDirty || !templatesDirty then
             let wrote =
-                atomicWrite (depsFilePath outputDir) (fun writer ->
+                atomicWrite (depsFilePath projectRoot) (fun writer ->
                     writer.WriteLine(header)
                     writer.WriteLine(templatesSection)
                     for kv in templateHashes do
@@ -485,6 +512,27 @@ module IncrementalCache =
                 depsDirty := false
                 templatesDirty := false
 
+        // Page outputs are immutable blobs. Keep everything the current site
+        // still refers to; remove unreferenced blobs only after a week, which
+        // covers a concurrent build that read an entry just before this build
+        // completed. Deletion failures are harmless and retried next save.
+        try
+            let blobs = blobsDirectory projectRoot
+            if Directory.Exists blobs then
+                let live =
+                    buildCache
+                    |> Seq.choose (fun kv ->
+                        if kv.Value.OutputHash <> "" && File.Exists kv.Key then Some kv.Value.OutputHash
+                        else None)
+                    |> HashSet<string>
+                let cutoff = DateTime.UtcNow.AddDays(-7.0)
+                for file in Directory.EnumerateFiles blobs do
+                    let name = Path.GetFileName file
+                    if not (live.Contains name) && File.GetLastWriteTimeUtc(file) < cutoff then
+                        try File.Delete file with _ -> ()
+        with ex ->
+            eprintfn "[Zest] WARN: cache cleanup skipped: %s" ex.Message
+
     // ── Rebuild checks ──
 
     /// Whether a source file must be regenerated. A stale marker from a
@@ -492,21 +540,45 @@ module IncrementalCache =
     /// fast hint: an unchanged timestamp still prompts a content-hash check, so
     /// an edit that preserved the timestamp is not missed, and a changed
     /// timestamp with identical content does not discard a valid cached output.
+    /// Recreate a hit page before the caller skips it. The output tree is
+    /// disposable (clean, finalize hooks, deleted _site), while this pre-hook
+    /// result is the reusable value. Failure to restore must turn the hit
+    /// back into work rather than leave a missing page.
+    let private restoreOutput (entry: CacheEntry) : bool =
+        if entry.OutputHash = "" then false
+        else
+            try
+                let blob = blobPath (Directory.GetCurrentDirectory()) entry.OutputHash
+                if not (File.Exists blob) then false
+                else
+                    writeBytesAtomic entry.OutputPath (File.ReadAllBytes blob)
+            with ex ->
+                eprintfn "[Zest] WARN: failed to restore cached page '%s': %s" entry.OutputPath ex.Message
+                false
+
     let internal needsRebuildWithText (srcPath: string) (sourceText: string) : bool =
         if isStale srcPath then true
         else
+            let root = Directory.GetCurrentDirectory()
+            let hasBlob =
+                match buildCache.TryGetValue srcPath with
+                | true, e when e.OutputHash <> "" -> File.Exists(blobPath root e.OutputHash)
+                | _ -> false
             match buildCache.TryGetValue srcPath with
-            | true, e when File.Exists e.OutputPath ->
+            | true, e when hasBlob ->
                 let mtime = fileTimestamp srcPath
                 if mtime <> e.Mtime then
                     if contentHashOf sourceText = e.ContentHash then
                         // The timestamp moved but the bytes did not. Refresh the
                         // recorded time so later builds keep taking the fast path.
-                        buildCache.[srcPath] <- { e with Mtime = mtime }
-                        false
+                        if restoreOutput e then
+                            buildCache.[srcPath] <- { e with Mtime = mtime }
+                            false
+                        else true
                     else true
                 else
-                    e.ContentHash = "" || contentHashOf sourceText <> e.ContentHash
+                    if not (e.ContentHash = "" || contentHashOf sourceText <> e.ContentHash) && restoreOutput e then false
+                    else true
             | _ -> true
 
     // ── Cache updates ──
@@ -516,23 +588,43 @@ module IncrementalCache =
     /// that forces a rebuild on the next check rather than persisting
     /// inconsistent data.
     let internal updateCacheWithHash (srcPath: string) (outPath: string) (html: string) (sourceText: string) =
+        let root = Directory.GetCurrentDirectory()
+        let digest = contentHashOf html
+        let blob = blobPath root digest
+        try
+            if not (File.Exists blob) then
+                writeBytesAtomic blob (Text.Encoding.UTF8.GetBytes html) |> ignore
+        with ex ->
+            eprintfn "[Zest] WARN: failed to store cached output: %s" ex.Message
         buildCache.[srcPath] <-
             { Mtime = fileTimestamp srcPath
               OutputPath = outPath
-              ContentHash = contentHashOf sourceText }
+              ContentHash = contentHashOf sourceText
+              OutputHash = if File.Exists blob then digest else "" }
         clearStale srcPath
         cacheDirty := true
+
+    /// Output bytes from the last successful render. Only consulted after the
+    /// caller has established that the input plan still matches.
+    let internal tryGetCachedOutput (srcPath: string) : byte[] option =
+        let root = Directory.GetCurrentDirectory()
+        match buildCache.TryGetValue srcPath with
+        | true, e when e.OutputHash <> "" ->
+            let path = blobPath root e.OutputHash
+            try
+                if File.Exists path then Some(File.ReadAllBytes path) else None
+            with _ -> None
+        | _ -> None
 
     // ── Cache management ──
 
     /// Clear on-disk cache files for a given output directory.
     /// Called by `zest clean --cache`.
-    let clearDiskCache (outputDir: string) =
+    let clearDiskCache (projectRoot: string) =
         clearCache ()
-        let files = [ cacheFilePath outputDir; depsFilePath outputDir ]
-        for f in files do
-            try if File.Exists(f) then File.Delete(f)
-            with ex -> eprintfn "[Zest] WARN: Could not delete %s: %s" f ex.Message
+        let dir = cacheDirectory projectRoot
+        try if Directory.Exists(dir) then Directory.Delete(dir, recursive = true)
+        with ex -> eprintfn "[Zest] WARN: Could not delete %s: %s" dir ex.Message
 
     /// Force the next saveCache to write even if no entries changed (e.g.
     /// after an engine upgrade to refresh the header signature).

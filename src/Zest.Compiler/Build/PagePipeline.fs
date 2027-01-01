@@ -68,6 +68,38 @@ module PagePipeline =
     let private parallelOptions (config: SiteConfig) =
         ParallelOptions(MaxDegreeOfParallelism = (if config.EnableParallelBuild then -1 else 1))
 
+    /// F# pages are opaque to the build unless they declare their cache inputs.
+    /// The declaration is a static header so it can be read before deciding to
+    /// evaluate the script; evaluating the script to discover its inputs would
+    /// already have performed the work caching is meant to avoid.
+    let fsharpCacheKeyText (path: string) (text: string) : string option =
+        if not (FileTypes.isZestPage path) then Some text
+        else
+            let lines =
+                text.Replace("\r\n", "\n").Split('\n')
+                |> Array.takeWhile (fun line ->
+                    let t = line.TrimStart()
+                    t.StartsWith("//") || t.StartsWith("#!") || t.Length = 0)
+            let mutable enabled = false
+            let inputs = ResizeArray<string>()
+            for line in lines do
+                let trimmed = line.TrimStart()
+                let directive = if trimmed.StartsWith("//") then trimmed.Substring(2).Trim() else ""
+                if directive = "@cache" then enabled <- true
+                elif directive.StartsWith("@input ") then
+                    let path = directive.Substring("@input ".Length).Trim()
+                    let full = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), path))
+                    let value =
+                        try if File.Exists full then File.ReadAllText full else "<missing>"
+                        with _ -> "<unreadable>"
+                    inputs.Add("file:" + path + "=" + IncrementalCache.contentHashOf value)
+                elif directive.StartsWith("@env ") then
+                    let name = directive.Substring("@env ".Length).Trim()
+                    let value = Environment.GetEnvironmentVariable name
+                    inputs.Add("env:" + name + "=" + (if isNull value then "<unset>" else IncrementalCache.contentHashOf value))
+            if not enabled then None
+            else Some(text + "\n\000cache-inputs\n" + String.concat "\n" inputs)
+
     /// File text, read once per build.
     ///
     /// Every phase needs a file's text: metadata extraction, the incremental
@@ -88,7 +120,11 @@ module PagePipeline =
         let decisions = ConcurrentDictionary<string, bool>(StringComparer.Ordinal)
         fun (path: string) ->
             if not config.EnableIncrementalBuild then true
-            else decisions.GetOrAdd(path, fun p -> IncrementalCache.needsRebuildWithText p (files.Text p))
+            else
+                decisions.GetOrAdd(path, fun p ->
+                    match fsharpCacheKeyText p (files.Text p) with
+                    | None -> true
+                    | Some key -> IncrementalCache.needsRebuildWithText p key)
 
     /// Record a page evaluation result, routing the failure case into `errors`.
     let private recordResult (errors: ConcurrentBag<string>) (pages: ConcurrentBag<ContentPage>)
@@ -337,15 +373,31 @@ module PagePipeline =
 
         // ── Write ──
         progress.Phase <- BuildPhase.Writing
-        let rebuildPages =
+        let pageDecisions =
             pages
-            |> Seq.filter (fun page ->
-                if needsRebuild page.SourcePath then true
-                else
+            |> Seq.map (fun page -> page, needsRebuild page.SourcePath)
+            |> Seq.toList
+
+        // Cached page bytes live outside _site. Materialise them again on every
+        // build so deleting the output, or a finalize hook rewriting/deleting
+        // it, restores the unprocessed page before anything runs after render.
+        for (page, needsWork) in pageDecisions do
+            if not needsWork then
+                try
+                    let outPath = SitePaths.assertWithinOutput outputDir page.OutputPath
+                    match IncrementalCache.tryGetCachedOutput page.SourcePath with
+                    | Some bytes -> AtomicFile.write outPath bytes
+                    | None -> ()
                     Interlocked.Increment(&cached) |> ignore
                     progress.IncCached()
-                    false)
-            |> Seq.toArray
+                with ex ->
+                    errors.Add(sprintf "Failed to restore cached output for '%s': %s" page.SourcePath ex.Message)
+                    progress.IncErrors()
+
+        let rebuildPages =
+            pageDecisions
+            |> List.choose (fun (page, needsWork) -> if needsWork then Some page else None)
+            |> List.toArray
 
         // One batched layout pass over every page that needs a rebuild
         // (FSI per chain level) instead of re-entering FSI per page.
@@ -388,7 +440,9 @@ module PagePipeline =
                         // No layout result (missing top layout) — write raw content.
                         page.Content
                 AtomicFile.write outPath (Text.Encoding.UTF8.GetBytes finalHtml)
-                IncrementalCache.updateCacheWithHash page.SourcePath outPath finalHtml (files.Text page.SourcePath)
+                match fsharpCacheKeyText page.SourcePath (files.Text page.SourcePath) with
+                | Some key -> IncrementalCache.updateCacheWithHash page.SourcePath outPath finalHtml key
+                | None -> ()
                 Interlocked.Increment(&written) |> ignore
             with ex ->
                 // A single page must never abort the whole build.

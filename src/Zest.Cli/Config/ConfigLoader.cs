@@ -4,6 +4,7 @@ using Tomlyn.Model;
 using Zest.Compiler.Model;
 using Zest.Compiler.Build;
 using Zest.Cli.Runtime;
+using Zest.Cli.Theme;
 
 #nullable enable
 
@@ -28,7 +29,7 @@ public static class ConfigLoader
 {
     private static readonly object _cacheLock = new();
     private static SiteConfig? _cachedConfig;
-    private static DateTime _lastLoadTimeUtc;
+    private static string? _lastSignature;
     private static string? _lastConfigPath;
 
     /// <summary>
@@ -44,31 +45,61 @@ public static class ConfigLoader
         var root = RootFinder.Find(projectPath);
         var configPath = Path.Combine(root, "_config.toml");
 
-        var currentWriteTime = File.Exists(configPath)
-            ? File.GetLastWriteTimeUtc(configPath)
-            : DateTime.MinValue;
+        // Content, not write time, decides whether the cached result is still
+        // valid. Theme manifests participate because their defaults are part
+        // of the effective site configuration.
+        var signature = LoadSignature(root, configPath);
 
         lock (_cacheLock)
         {
-            // Serve the cache only when the path and the write time are unchanged.
-            if (_cachedConfig != null && _lastConfigPath == configPath && _lastLoadTimeUtc == currentWriteTime)
+            if (_cachedConfig != null && _lastConfigPath == configPath && _lastSignature == signature)
                 return _cachedConfig;
 
             if (!File.Exists(configPath))
-                return Cache(SiteConfigDefaults.create(), configPath, currentWriteTime);
+                return Cache(SiteConfigDefaults.create(), configPath, signature);
 
             SiteConfig parsed;
             try
             {
-                var model = Toml.ToModel(File.ReadAllText(configPath));
-                parsed = model is null
-                    ? SiteConfigDefaults.create()
-                    : Parse(SiteConfigDefaults.create(), model, root);
+                var model = Toml.ToModel(File.ReadAllText(configPath)) as TomlTable;
+                if (model is null)
+                {
+                    parsed = SiteConfigDefaults.create();
+                }
+                else
+                {
+                    var themeName = model.TryGetValue("theme", out var value) && value is string selected
+                        ? selected.Trim()
+                        : "";
+                    if (string.IsNullOrWhiteSpace(themeName))
+                    {
+                        parsed = Parse(SiteConfigDefaults.create(), model, root, "", "");
+                    }
+                    else
+                    {
+                        if (themeName.Contains('/') || themeName.Contains('\\') || themeName.StartsWith('.'))
+                            throw new ThemeException($"Invalid theme name '{themeName}'.");
+
+                        var themeRoot = Path.Combine(root, ThemePackage.InstallDirectory, themeName);
+                        var package = ThemePackage.Read(themeRoot);
+                        if (!package.Name.Equals(themeName, StringComparison.Ordinal))
+                            throw new ThemeException(
+                                $"Config selects theme '{themeName}', but the installed manifest names '{package.Name}'.");
+
+                        var merged = ThemeConfigMerger.Merge(package.Defaults, model);
+                        parsed = Parse(SiteConfigDefaults.create(), merged, root, package.Name, package.Root);
+                    }
+                }
             }
             catch (ConfigException)
             {
                 ResetCache();
                 throw;
+            }
+            catch (ThemeException ex)
+            {
+                ResetCache();
+                throw new ConfigException($"Cannot load the selected theme: {ex.Message}", ex);
             }
             catch (Exception ex)
             {
@@ -78,15 +109,43 @@ public static class ConfigLoader
                 throw new ConfigException($"Failed to load '{configPath}': {ex.Message}", ex);
             }
 
-            return Cache(parsed, configPath, currentWriteTime);
+            return Cache(parsed, configPath, signature);
         }
     }
 
-    private static SiteConfig Cache(SiteConfig config, string path, DateTime writeTimeUtc)
+    private static string LoadSignature(string root, string configPath)
+    {
+        using var hash = System.Security.Cryptography.SHA256.Create();
+        using var stream = new MemoryStream();
+        if (File.Exists(configPath))
+            stream.Write(File.ReadAllBytes(configPath));
+        else
+            stream.WriteByte(0);
+
+        var themesRoot = Path.Combine(root, ThemePackage.InstallDirectory);
+        if (Directory.Exists(themesRoot))
+        {
+            foreach (var manifest in Directory.EnumerateFiles(themesRoot, ThemePackage.ManifestName, SearchOption.AllDirectories)
+                         .OrderBy(path => path, StringComparer.Ordinal))
+            {
+                var relative = Path.GetRelativePath(themesRoot, manifest);
+                var nameBytes = System.Text.Encoding.UTF8.GetBytes(relative);
+                stream.Write(nameBytes);
+                stream.WriteByte(0);
+                stream.Write(File.ReadAllBytes(manifest));
+                stream.WriteByte(0);
+            }
+        }
+
+        stream.Position = 0;
+        return Convert.ToHexString(hash.ComputeHash(stream));
+    }
+
+    private static SiteConfig Cache(SiteConfig config, string path, string signature)
     {
         _cachedConfig = config;
         _lastConfigPath = path;
-        _lastLoadTimeUtc = writeTimeUtc;
+        _lastSignature = signature;
         return config;
     }
 
@@ -94,11 +153,16 @@ public static class ConfigLoader
     private static void ResetCache()
     {
         _cachedConfig = null;
-        _lastLoadTimeUtc = DateTime.MinValue;
+        _lastSignature = null;
         _lastConfigPath = null;
     }
 
-    private static SiteConfig Parse(SiteConfig config, TomlTable model, string projectRoot)
+    private static SiteConfig Parse(
+        SiteConfig config,
+        TomlTable model,
+        string projectRoot,
+        string themeName,
+        string themeRoot)
     {
         var site = Table(model, "site");
         var build = Table(model, "build");
@@ -135,7 +199,9 @@ public static class ConfigLoader
             exclude: ParseStringList(model, "exclude"),
             paginationPerPage: paginationPerPage,
             pageDefaults: ParsePageDefaults(model),
-            @params: ParseParams(model));
+            @params: ParseParams(model),
+            themeName: themeName,
+            themeRoot: themeRoot);
     }
 
     // ── Boundary validation ────────────────────────────────────
@@ -202,7 +268,11 @@ public static class ConfigLoader
     /// <summary>Read [[taxonomies]] entries, e.g. name = "tag", plural = "tags".</summary>
     private static FSharpList<TaxonomyConfig> ParseTaxonomies(TomlTable model, FSharpList<TaxonomyConfig> fallback)
     {
-        if (model.TryGetValue("taxonomies", out var value) is false || value is not TomlTableArray array)
+        if (model.TryGetValue("taxonomies", out var value) is false)
+            return fallback;
+        if (value is TomlArray emptyArray && emptyArray.Count == 0)
+            return ListModule.OfSeq(Array.Empty<TaxonomyConfig>());
+        if (value is not TomlTableArray array)
             return fallback;
 
         var list = new List<TaxonomyConfig>();
@@ -210,7 +280,9 @@ public static class ConfigLoader
             if (entry.TryGetValue("name", out var name) && entry.TryGetValue("plural", out var plural))
                 list.Add(new TaxonomyConfig(name: name.ToString()!, plural: plural.ToString()!));
 
-        return list.Count > 0 ? ListModule.OfSeq(list) : fallback;
+        // An explicitly present empty array is a project override, not an
+        // omitted value. It must be able to clear a theme's taxonomy defaults.
+        return ListModule.OfSeq(list);
     }
 
     /// <summary>Read [menu.*] tables into a language-agnostic navigation map.</summary>

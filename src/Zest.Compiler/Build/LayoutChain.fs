@@ -21,30 +21,37 @@ module LayoutChain =
     /// Files are read on every call rather than cached by timestamp: an editor
     /// can rewrite a file without advancing its modification time, and reading
     /// a handful of templates is negligible next to rendering the site.
+    let private layoutNameOf (path: string) =
+        let rec stripExts (name: string) =
+            let e = Path.GetExtension(name)
+            if String.IsNullOrEmpty e then name
+            else stripExts (Path.GetFileNameWithoutExtension(name))
+        stripExts (Path.GetFileName path)
+
+    /// Load layouts from ordered layers (project first, theme last). A layer
+    /// that supplies any candidate for a logical name owns that name; a lower
+    /// priority extension in the project still replaces a higher priority
+    /// extension in the theme.
+    let loadLayoutsFromDirs (layoutDirs: string list) =
+        let result = Dictionary<string, string * string>()
+        for layoutsDir in layoutDirs do
+            if Directory.Exists layoutsDir then
+                let files = ResizeArray<string * string>()
+                for f in Directory.EnumerateFiles(layoutsDir, "*.*", SearchOption.AllDirectories) do
+                    let ext = Path.GetExtension(f).ToLowerInvariant()
+                    if allowedLayoutExts.Contains ext then
+                        files.Add(layoutNameOf f, f)
+                let chosenHere = HashSet<string>()
+                for (key, f) in files |> Seq.sortBy snd do
+                    if result.ContainsKey key then ()
+                    elif chosenHere.Add key then
+                        result.[key] <- (f, File.ReadAllText f)
+                    else
+                        eprintfn "[Zest] WARN: duplicate layout name '%s' in one layer — '%s' is shadowed." key f
+        result |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
+
     let internal loadLayouts (layoutsDir: string) =
-        if not (Directory.Exists layoutsDir) then Map.empty
-        else
-            let files = ResizeArray<string * string>()
-            for f in Directory.EnumerateFiles(layoutsDir, "*.*", SearchOption.AllDirectories) do
-                let ext = Path.GetExtension(f).ToLowerInvariant()
-                if allowedLayoutExts.Contains ext then
-                    let rec stripExts (name: string) =
-                        let e = Path.GetExtension(name)
-                        if String.IsNullOrEmpty e then name
-                        else stripExts (Path.GetFileNameWithoutExtension(name))
-                    files.Add(stripExts (Path.GetFileName(f)), f)
-            // `stripExts` collapses `page.html` and `page.zest.fsx` (and
-            // same-named files in different sub-directories) onto one key;
-            // `Map.ofSeq` would silently keep whichever came last, making
-            // layout resolution depend on enumeration order. Keep the first
-            // (sorted for determinism) and warn about the shadowed file.
-            let result = Dictionary<string, string * string>()
-            for (key, f) in files |> Seq.sortBy snd do
-                if result.ContainsKey key then
-                    eprintfn "[Zest] WARN: duplicate layout name '%s' — '%s' is shadowed." key f
-                else
-                    result.[key] <- (f, File.ReadAllText f)
-            result |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
+        loadLayoutsFromDirs [ layoutsDir ]
 
     /// Include name → absolute path for the most recent loadIncludes call.
     /// BuildRunner merges the theme and project maps so a page can record which
@@ -55,28 +62,28 @@ module LayoutChain =
 
     /// Load every include in a directory, keyed by file name. Files are read on
     /// every call (see loadLayouts for why timestamp caching is not safe here).
+    let loadIncludesFromDirs (includeDirs: string list) : IDictionary<string, string> =
+        let chosen = Dictionary<string, string>()
+        for includesDir in includeDirs do
+            if Directory.Exists includesDir then
+                let files = ResizeArray<string * string>()
+                for f in Directory.EnumerateFiles(includesDir, "*.*", SearchOption.AllDirectories) do
+                    files.Add(Path.GetFileName(f), f)
+                let chosenHere = HashSet<string>()
+                for (name, f) in files |> Seq.sortBy snd do
+                    if chosen.ContainsKey name then ()
+                    elif chosenHere.Add name then
+                        chosen.[name] <- f
+                    else
+                        eprintfn "[Zest] WARN: duplicate include name '%s' in one layer — '%s' is shadowed." name f
+        includePathMapRef := chosen |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
+        let d = Dictionary<string, string>()
+        for kv in chosen do
+            d.[kv.Key] <- File.ReadAllText(kv.Value)
+        d :> IDictionary<string, string>
+
     let internal loadIncludes (includesDir: string) : IDictionary<string, string> =
-        if not (Directory.Exists includesDir) then
-            includePathMapRef := Map.empty
-            Dictionary<string, string>() :> IDictionary<string, string>
-        else
-            let files = ResizeArray<string * string>()
-            for f in Directory.EnumerateFiles(includesDir, "*.*", SearchOption.AllDirectories) do
-                files.Add(Path.GetFileName(f), f)
-            // Includes are keyed by bare file name, so the same name in two
-            // sub-directories collides. Pick deterministically and warn rather
-            // than letting enumeration order decide which body wins.
-            let chosen = Dictionary<string, string>()
-            for (name, f) in files |> Seq.sortBy snd do
-                if chosen.ContainsKey name then
-                    eprintfn "[Zest] WARN: duplicate include name '%s' — '%s' is shadowed." name f
-                else
-                    chosen.[name] <- f
-            includePathMapRef := chosen |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
-            let d = Dictionary<string, string>()
-            for kv in chosen do
-                d.[kv.Key] <- File.ReadAllText(kv.Value)
-            d :> IDictionary<string, string>
+        loadIncludesFromDirs [ includesDir ]
 
     let internal buildReplacements (page: ContentPage) (config: SiteConfig) (globalData: IDictionary<string, obj>) =
         let d = Dictionary<string, string>()

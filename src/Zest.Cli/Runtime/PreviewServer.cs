@@ -136,7 +136,7 @@ public class PreviewServer : HttpServerBase
             {
                 // Startup refresh — wipe incremental caches so the build
                 // regenerates every page instead of reusing previous output.
-                IncrementalCache.clearDiskCache(GetOutputDir());
+                IncrementalCache.clearDiskCache(Directory.GetCurrentDirectory());
             }
 
             // Engine upgrade detection — consistent with DevServer behavior.

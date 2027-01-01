@@ -94,6 +94,25 @@ module GlobalData =
             // or array data files are not silently dropped.
             dict.[name] <- native
 
+    /// Load theme data as whole-file fallbacks. A project file at the same
+    /// relative path replaces the theme file entirely; keys from unrelated
+    /// files still merge with project values taking priority.
+    let internal loadLayeredGlobalData (projectDataDir: string) (themeDataDir: string) : IDictionary<string, obj> =
+        let dict = Dictionary<string, obj>()
+        let load dir isTheme =
+            for extension in [ "*.toml"; "*.json" ] do
+                for file in Directory.EnumerateFiles(dir, extension, SearchOption.AllDirectories) |> Seq.sort do
+                    let rel = Path.GetRelativePath(dir, file)
+                    let shadowed = isTheme && File.Exists(Path.Combine(projectDataDir, rel))
+                    if not shadowed then
+                        try
+                            if extension = "*.toml" then loadTomlFile file dict
+                            else loadJsonFile file dict
+                        with ex -> eprintfn "[Zest] Failed to load data '%s': %s" file ex.Message
+        if Directory.Exists themeDataDir then load themeDataDir true
+        if Directory.Exists projectDataDir then load projectDataDir false
+        dict :> IDictionary<string, obj>
+
     let internal loadGlobalData (dataDir: string) : IDictionary<string, obj> =
         let cacheKey = dataDir
         let mtime = computeMtime dataDir

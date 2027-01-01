@@ -147,6 +147,20 @@ public static class CleanCommand
             }
         }
 
+        var contentCache = Path.Combine(projectDir, ".zest", "cache");
+        try
+        {
+            if (Directory.Exists(contentCache))
+            {
+                Directory.Delete(contentCache, recursive: true);
+                LogWriter.WriteDim($"  Removed {contentCache}");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogWriter.WriteError($"  Could not remove {contentCache}: {ex.Message}");
+        }
+
         LogWriter.WriteSuccess("  [Zest] Build cache cleared.");
     }
 

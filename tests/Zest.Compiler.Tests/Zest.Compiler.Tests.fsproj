@@ -42,6 +42,8 @@
     <Compile Include="Build\FrontMatterParserTests.fs" />
     <Compile Include="Build\LocaleLoaderTests.fs" />
     <Compile Include="Build\ArchiveSupportTests.fs" />
+    <Compile Include="Build\LayoutLayersTests.fs" />
+    <Compile Include="Build\PageCacheInputTests.fs" />
     <Compile Include="Execution\PageEvaluatorTests.fs" />
     <Compile Include="Execution\FsiRunnerTests.fs" />
     <Compile Include="Execution\ScriptHostTests.fs" />

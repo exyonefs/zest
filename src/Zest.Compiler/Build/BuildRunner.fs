@@ -67,19 +67,30 @@ module BuildRunner =
             PageEvaluator.resetZetaCache()
 
             let root        = Directory.GetCurrentDirectory()
+            let hasFinalizer = File.Exists(Path.Combine(root, "_finalize.fsx"))
             let contentDir  = resolveContentDir root config
             let outputDir   = resolvePath root config.OutputDir
             let layoutsDir  = resolveSiteDir root SiteDirectories.Layouts
             let dataDir     = resolveSiteDir root SiteDirectories.Data
             let includesDir = resolveSiteDir root SiteDirectories.Includes
+            let themeRoot =
+                if String.IsNullOrWhiteSpace config.ThemeRoot then None
+                else Some (Path.GetFullPath config.ThemeRoot)
+            let themeDir name =
+                themeRoot |> Option.map (fun root -> Path.Combine(root, name))
+            let layers dir =
+                match themeDir dir with
+                | Some theme when Directory.Exists theme -> [ resolveSiteDir root dir; theme ]
+                | _ -> [ resolveSiteDir root dir ]
 
             // Native Zeta `{% include %}` / `{% extends %}` take bare
             // names; register the partial and layout directories on the loader
             // so "head" resolves without leaking absolute paths in templates.
-            // Layouts come second so a partial wins over a same-named layout.
+            // Each whole layer comes before the next: a project include in any
+            // extension beats the theme's same-named include.
             ZetaHost.clearSearchDirs ()
-            ZetaHost.addSearchDir includesDir
-            ZetaHost.addSearchDir layoutsDir
+            for includeDir in layers SiteDirectories.Includes do ZetaHost.addSearchDir includeDir
+            for layoutDir in layers SiteDirectories.Layouts do ZetaHost.addSearchDir layoutDir
             // {% markdown %} blocks use the same Markdig pipeline (and URL
             // sanitisation) as Markdown pages and F# `md` helpers.
             ZetaHost.setMarkdownRenderer Markdown.toHtml
@@ -91,16 +102,22 @@ module BuildRunner =
             // Refuse to delete anything that is not a strict sub-directory of
             // the project root — a misconfigured `output` such as "." or ".."
             // must never wipe the project or an unrelated directory.
-            if not config.EnableIncrementalBuild then
+            // A finalize hook may delete or rewrite anything. Start it from a
+            // clean tree, then restore cached pre-hook pages and rebuild all
+            // assets, so its previous output is never treated as a base file.
+            if hasFinalizer || not config.EnableIncrementalBuild then
                 if isSafeToClean root outputDir then
                     try Directory.Delete(outputDir, recursive = true); Directory.CreateDirectory(outputDir) |> ignore
                     with _ -> ()
                 else
                     eprintfn "[Zest] WARN: refusing to clean output directory '%s' (not inside the project root)." outputDir
 
-            let layouts = LayoutChain.loadLayouts layoutsDir
-            let globalData = loadGlobalData dataDir
-            let includes = LayoutChain.loadIncludes includesDir
+            let layouts = LayoutChain.loadLayoutsFromDirs (layers SiteDirectories.Layouts)
+            let globalData =
+                match themeRoot with
+                | Some theme -> loadLayeredGlobalData dataDir (Path.Combine(theme, SiteDirectories.Data))
+                | None -> loadGlobalData dataDir
+            let includes = LayoutChain.loadIncludesFromDirs (layers SiteDirectories.Includes)
             // The include-substituted layout cache is keyed by the include set's
             // content signature, so an include edit invalidates it without
             // relying on timestamps.
@@ -220,7 +237,7 @@ module BuildRunner =
                 let aux =
                     [ for kv in prebuildResult.Filters -> "filter:" + kv.Key, kv.Value
                       for kv in prebuildResult.GlobalFunctions -> "fn:" + kv.Key, "" ]
-                loadCache outputDir templatePairs (computeInputsSignature config gDict aux)
+                loadCache root templatePairs (computeInputsSignature config gDict aux)
 
             // ── Content pipeline: discover → evaluate → write output ──
             markPhase "setup"
@@ -253,9 +270,18 @@ module BuildRunner =
 
             // ── Copy project assets ──
             progress.Phase <- BuildPhase.Assets
-            assets <- copyAssets root outputDir
+            // Older Zest versions wrote the Zess compile cache here; it is not
+            // site content and must not survive in an incrementally updated
+            // output tree.
+            let legacyZessCache = Path.Combine(outputDir, "assets", ".zess-cache.log")
+            if File.Exists legacyZessCache then
+                try File.Delete legacyZessCache with _ -> ()
+            assets <-
+                match themeRoot with
+                | Some theme -> copyLayeredAssets root theme outputDir
+                | None -> copyAssetsWith hasFinalizer root outputDir
             progress.AssetsCopied <- assets
-            if config.EnableIncrementalBuild then saveCache outputDir
+            if config.EnableIncrementalBuild then saveCache root
 
             // ── CSS/JS post-processing ──
             // Deliberately not a build stage: pretty-printing and minification

@@ -27,9 +27,7 @@ public class BuildDriver
     {
         if (forceRefresh)
         {
-            var outDir = Path.GetFullPath(Path.Combine(
-                Directory.GetCurrentDirectory(), config.OutputDir.TrimStart('.', '\\', '/')));
-            IncrementalCache.clearDiskCache(outDir);
+            IncrementalCache.clearDiskCache(Directory.GetCurrentDirectory());
             try { Zest.Compiler.Templating.ZetaHost.clearCaches(); }
             catch { /* non-fatal */ }
         }

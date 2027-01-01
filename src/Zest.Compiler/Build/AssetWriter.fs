@@ -1,6 +1,8 @@
 namespace Zest.Compiler.Build
 open Zest.Compiler.Model
+open System
 open System.Collections.Concurrent
+open System.Collections.Generic
 open System.IO
 open System.Threading.Tasks
 open Zest.Zess
@@ -9,18 +11,16 @@ open Zest.Zess
 module AssetWriter =
 
     /// Copy assets/ to the output directory, compiling .zess to .css on the way.
-    let internal copyAssets (projectRoot: string) (outputDir: string) =
+    let internal copyAssetsWith (force: bool) (projectRoot: string) (outputDir: string) =
         let src = Path.Combine(projectRoot, "assets")
         if not (Directory.Exists src) then 0
         else
             let dst = Path.Combine(outputDir, "assets")
             Directory.CreateDirectory(dst) |> ignore
             // A stylesheet compiles to CSS that depends on the files it `@use`s,
-            // so the compile cache has to survive between runs: editing a
-            // partial does not move the timestamp of the entry sheet importing
-            // it, and only the timestamps recorded here can tell that the two
-            // are out of step. Without this the published main.css goes stale.
-            let cssCacheFile = Path.Combine(dst, ".zess-cache.log")
+            // so the compile cache has to survive between runs. Keep it beside
+            // the build cache, not in the published output tree.
+            let cssCacheFile = Path.Combine(projectRoot, ".zest", "cache", "v1", "zess.log")
             CompilationCache.load cssCacheFile
             let createdDirs = ConcurrentDictionary<string, byte>()
             let ensureDir (target: string) =
@@ -65,7 +65,8 @@ module AssetWriter =
                         let target = Path.Combine(dst, Path.ChangeExtension(rel, FileTypes.Css))
                         ensureDir target
                         let stale =
-                            not (File.Exists target)
+                            force
+                            || not (File.Exists target)
                             || srcLastWrite > File.GetLastWriteTimeUtc(target)
                             || CompilationCache.dependenciesChanged file
                         if stale then
@@ -73,7 +74,7 @@ module AssetWriter =
                     else
                         let target = Path.Combine(dst, rel)
                         ensureDir target
-                        if not (File.Exists target) || srcLastWrite > File.GetLastWriteTimeUtc(target) then
+                        if force || not (File.Exists target) || srcLastWrite > File.GetLastWriteTimeUtc(target) then
                             try File.Copy(file, target, overwrite = true)
                             with ex -> eprintfn "[Zest] WARN: failed to copy asset '%s': %s" file ex.Message
                     System.Threading.Interlocked.Increment(&n) |> ignore) |> ignore
@@ -81,3 +82,61 @@ module AssetWriter =
             // changed partial from an untouched one.
             CompilationCache.save cssCacheFile
             n
+
+    let internal copyAssets (projectRoot: string) (outputDir: string) =
+        copyAssetsWith false projectRoot outputDir
+
+    /// Compile the effective assets tree. Theme and project sources are first
+    /// combined in a temporary source view so an overridden project Zess
+    /// module is also what a theme stylesheet imports. Ownership of a final
+    /// output path is decided before that view is built: a project main.css
+    /// removes a theme main.zess even though their source names differ.
+    let internal copyLayeredAssets (projectRoot: string) (themeRoot: string) (outputDir: string) =
+        let projectAssets = Path.Combine(projectRoot, "assets")
+        let themeAssets = Path.Combine(themeRoot, "assets")
+        if not (Directory.Exists projectAssets) && not (Directory.Exists themeAssets) then 0
+        else
+            let outputRelative (root: string) (file: string) =
+                let rel = Path.GetRelativePath(root, file)
+                if Path.GetExtension(rel).Equals(FileTypes.Zess, StringComparison.OrdinalIgnoreCase) then
+                    Path.ChangeExtension(rel, FileTypes.Css)
+                else rel
+            let filesIn root =
+                if Directory.Exists root then
+                    Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                    |> Seq.sortBy id
+                    |> Seq.toArray
+                else [||]
+            let projectFiles = filesIn projectAssets
+            let projectOutputs =
+                projectFiles
+                |> Seq.filter (fun f ->
+                    not (Path.GetExtension(f).Equals(FileTypes.Zess, StringComparison.OrdinalIgnoreCase)
+                         && FileTypes.isZessPartial f))
+                |> Seq.map (fun f -> Path.GetFullPath(Path.Combine(outputDir, "assets", outputRelative projectAssets f)))
+                |> HashSet<string>
+            let stageRoot = Path.Combine(projectRoot, ".zest", "tmp", "assets-" + Guid.NewGuid().ToString("N"))
+            let stageAssets = Path.Combine(stageRoot, "assets")
+            try
+                Directory.CreateDirectory(stageAssets) |> ignore
+                let chosen = Dictionary<string, string>(StringComparer.Ordinal)
+                let includeLayer (root: string) (files: string[]) (isTheme: bool) =
+                    for file in files do
+                        let rel = Path.GetRelativePath(root, file)
+                        let isPartial =
+                            Path.GetExtension(file).Equals(FileTypes.Zess, StringComparison.OrdinalIgnoreCase)
+                            && FileTypes.isZessPartial file
+                        let shadowed =
+                            isTheme && not isPartial
+                            && projectOutputs.Contains(Path.GetFullPath(Path.Combine(outputDir, "assets", outputRelative root file)))
+                        if not shadowed then chosen.[rel] <- file
+                if Directory.Exists themeAssets then includeLayer themeAssets (filesIn themeAssets) true
+                includeLayer projectAssets projectFiles false
+                for kv in chosen do
+                    let target = Path.Combine(stageAssets, kv.Key)
+                    Directory.CreateDirectory(Path.GetDirectoryName target) |> ignore
+                    File.Copy(kv.Value, target, overwrite = true)
+                copyAssetsWith true stageRoot outputDir
+            finally
+                try if Directory.Exists stageRoot then Directory.Delete(stageRoot, recursive = true) with _ -> ()
+

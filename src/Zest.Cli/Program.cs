@@ -34,6 +34,7 @@ public static class Program
                 "preview" => ServeCommand.ExecutePreview(args),
                 "init" => InitCommand.Execute(args),
                 "clean" => CleanCommand.Execute(args),
+                "theme" or "themes" => ThemeCommand.Execute(args),
                 "--version" or "-v" => ShowVersion(),
                 "--help" or "-h" or "help" => PrintHelp(),
                 _ => UnknownCommand(command)

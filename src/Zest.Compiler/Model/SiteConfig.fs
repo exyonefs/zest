@@ -128,6 +128,10 @@ type SiteConfig = {
     /// Nested tables (e.g. `[params.colors]`) become nested dictionaries so
     /// `site.params.colors.accent` resolves correctly after context nesting.
     Params: IDictionary<string, obj>
+    /// Name selected by the top-level `theme` setting, or "" for no theme.
+    ThemeName: string
+    /// Absolute installed theme root resolved by the CLI, or "" for no theme.
+    ThemeRoot: string
 }
 with
     /// Create a copy with a different dev server port.
@@ -172,7 +176,9 @@ module SiteConfigDefaults =
           // Page defaults — empty by default
           PageDefaults = []
           // Site parameters — empty until _config.toml [params] is parsed.
-          Params = dict [] :> IDictionary<string, obj> }
+          Params = dict [] :> IDictionary<string, obj>
+          ThemeName = ""
+          ThemeRoot = "" }
 
 /// Validation and normalisation applied to a freshly loaded SiteConfig.
 ///

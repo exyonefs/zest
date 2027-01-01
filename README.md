@@ -308,6 +308,7 @@ References may omit the extension entirely: `{% include "head" %}` and
 ├── _config.toml           # optional: site metadata and build options
 ├── _prebuild.fsx          # optional: pre-build script (global data, hooks)
 ├── _finalize.fsx          # optional: post-build script (validate, index)
+├── _themes/               # optional: installed data-only themes
 ├── _layouts/              # layouts: .html (Zeta) or .zest.fsx (F# DSL)
 ├── _includes/             # partials pulled in with {{ include }}
 ├── _data/                 # global data (nav.toml, …)
@@ -321,6 +322,24 @@ Every entry above is optional. With no `_config.toml` at all the site still
 builds: the title falls back to a default, and content is read from `content/`
 when it exists and from the project root otherwise. Directory names are
 convention, never configuration.
+
+### Themes and incremental builds
+
+`zest theme add <directory|archive.zip>` vendors a validated theme into
+`_themes/<name>`; `theme = "<name>"` in `_config.toml` selects it. A theme is
+read-only data: layouts, includes, assets, data fallbacks and presentation
+defaults, with no hooks or F# scripts. Project files win by logical name for
+templates and by final output path for assets; theme files are the fallback.
+Theme defaults merge as tables, while project scalars and arrays replace the
+theme value. See `handbook/content/14-themes-and-cache.md` for the manifest and
+the exact merge rules.
+
+Incremental state lives in `.zest/cache/`, not `_site/`, and uses source
+content rather than timestamps. An F# page is evaluated on every build unless
+its header opts in with `// @cache` and declares its `@input` files and `@env`
+variables. A site with `_finalize.fsx` restores cached pre-hook pages into a
+clean output before running the hook, so hook output is never reused as a page.
+`zest clean --cache` removes the build cache.
 
 ### Configuration
 
