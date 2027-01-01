@@ -14,7 +14,10 @@
 
   <ItemGroup>
     <Compile Include="Pipeline/Pipeline.fs" />
-    <Compile Include="Formatting/Formatting.fs" />
+    <Compile Include="Formatting/HtmlFormatting.fs" />
+    <Compile Include="Formatting/CssFormatting.fs" />
+    <Compile Include="Formatting/JsFormatting.fs" />
+    <Compile Include="Formatting/OutputFormatting.fs" />
     <Compile Include="Conversion/Markdown.fs" />
     <Compile Include="Media/ImageProcessor.fs" />
     <Compile Include="Runtime/Data.fs" />

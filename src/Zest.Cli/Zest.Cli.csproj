@@ -81,6 +81,11 @@
     <EmbeddedResource Include="Starter\_finalize.fsx" LogicalName="Zest.Cli.Starter._finalize.fsx" />
     <EmbeddedResource Include="Starter\README.md" LogicalName="Zest.Cli.Starter.README.md" />
     <EmbeddedResource Include="Starter\assets\css\style.zess" LogicalName="Zest.Cli.Starter.assets\css\style.zess" />
+    <EmbeddedResource Include="Starter\assets\css\_tokens.zess" LogicalName="Zest.Cli.Starter.assets\css\_tokens.zess" />
+    <EmbeddedResource Include="Starter\assets\css\_mixins.zess" LogicalName="Zest.Cli.Starter.assets\css\_mixins.zess" />
+    <EmbeddedResource Include="Starter\assets\css\_base.zess" LogicalName="Zest.Cli.Starter.assets\css\_base.zess" />
+    <EmbeddedResource Include="Starter\assets\css\_layout.zess" LogicalName="Zest.Cli.Starter.assets\css\_layout.zess" />
+    <EmbeddedResource Include="Starter\assets\css\_components.zess" LogicalName="Zest.Cli.Starter.assets\css\_components.zess" />
     <EmbeddedResource Include="Starter\assets\favicon.svg" LogicalName="Zest.Cli.Starter.assets\favicon.svg" />
     <EmbeddedResource Include="Starter\_layouts\default.zeta" LogicalName="Zest.Cli.Starter._layouts\default.zeta" />
     <EmbeddedResource Include="Starter\_layouts\post.zeta" LogicalName="Zest.Cli.Starter._layouts\post.zeta" />

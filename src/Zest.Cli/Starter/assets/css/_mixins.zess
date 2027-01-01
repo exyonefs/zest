@@ -1,0 +1,14 @@
+@use "./_tokens.zess" as t;
+
+// Shared declarations stay in one module. Components import this module for
+// the mixin API; its own top-level CSS is never emitted by @use.
+@mixin surface {
+  background: var(--color-surface);
+  border: $t.border-width solid var(--color-border);
+  border-radius: $t.radius-sm;
+}
+
+@mixin focus-ring {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

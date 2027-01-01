@@ -64,7 +64,7 @@ F# 自上而下编译，所以 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 
 三个组件包各有自己的编译顺序：
 
-- `Zest.Zess`：`Syntax/Ast` → `Parsing/CoreParser` → `Evaluation/*` → `Parsing/BraceParser`/`IndentParser`/`Parser` → `Evaluation/BuiltinStyles`/`UseResolver`/`UseModules` → `Runtime/CompilationCache` → `Rendering/CssWriter` → `Zess.fs` → `Bundle.fs`
+- `Zest.Zess`：`Syntax/Ast` → `Parsing/CoreParser` → `Evaluation/*` → `Parsing/BraceParser`/`IndentParser`/`Parser` → `Evaluation/BuiltinStyles`/`UseResolver`/`UseModules` → `Runtime/CompilationCache` → `Rendering/CssWriter` → `Parsing/DirectiveScanner` → `Evaluation/BundleCompiler` → `Engine.fs`
 - `Zest.Zeta`：`Model/ZetaTypes` → `Runtime/ZetaPaths` → `Syntax/Tokens` → `Parsing/Tokenizer` → `Evaluation/ExpressionCompiler`/`Evaluator` → `Parsing/BlockCollector` → `Rendering/Renderer` → `Engine.fs`
 - `Zest.Djot`：`Primitives/Scan` → `Model/*` → `Primitives/AttributeParser` → `Parsing/InlineParser`/`BlockParser`/`AstBuilder` → `Rendering/*` → `Djot.fs` → `Adapter/*`
 
@@ -160,7 +160,7 @@ F# 自上而下编译，所以 `Zest.Compiler.fsproj` 的 `<Compile Include>` �
 
 ### 🔒 仅内部使用
 
-`Zeta/BlockCollector.fs`、`Zeta/ExpressionCompiler.fs`、`Zess/{BraceParser,IndentParser,CoreParser}`、`Build/ArchiveSupport.fs`、`Build/BuildProgress.fs`、`Execution/DslAssembly.fs`。
+`Zeta/BlockCollector.fs`、`Zeta/ExpressionCompiler.fs`、`Zess/{BraceParser,IndentParser,CoreParser,DirectiveScanner}`、`Build/ArchiveSupport.fs`、`Build/BuildProgress.fs`、`Execution/DslAssembly.fs`。
 
 ## 1.7 五处先弄明白的设计
 

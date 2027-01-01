@@ -226,30 +226,36 @@ Djot 由独立的 `Zest.Djot` 包渲染，接口在 `Rendering/Djot.fs`：`Djot.
 
 ---
 
-## 8.8 `Formatting`：美化与压缩（**不是构建阶段**）
+## 8.8 输出整形：美化与压缩（**不是构建阶段**）
+
+实现位于 `src/Zest.Pipeline/Formatting/`，按语言拆分，公开入口仍叫 `Formatting`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `HtmlFormatting.fs` | HTML 类型与选项、压缩、格式化、优化级别 |
+| `CssFormatting.fs` | CSS 单遍压缩与单遍格式化 |
+| `JsFormatting.fs` | JS 单遍压缩、ASI 安全换行、格式化 |
+| `OutputFormatting.fs` | 公开 `Formatting` 门面，只做转发 |
 
 ```fsharp
-Formatting.minify (options: HtmlFormatOptions) (html: string) : string    // :195
-Formatting.minifyDefault / minifySafe / minifyAggressive                  // :222 / :226 / :230
-Formatting.format (options) / formatDefault / formatWithIndent            // :235 / :428 / :432
-Formatting.optimize (options)                                            // :437
-Formatting.minifyCss / formatCss / minifyJs / formatJs                   // :449 / :514 / :613 / :673
-Formatting.minifyAsset (content: string) : string                        // :788（启发式：像 JS 就 minifyJs，否则 minifyCss）
+Formatting.minify / minifyDefault / minifySafe / minifyAggressive
+Formatting.format / formatDefault / formatWithIndent / optimize
+Formatting.minifyCss / formatCss
+Formatting.minifyJs / formatJs
+Formatting.minifyAsset
 ```
 
-选项与三档预设：
+`OutputFormatting.fs` 是稳定门面，实现文件可以继续演进；调用方不需要知道 CSS/JS/HTML 的实现位置。HTML 选项类型定义在 `HtmlFormatting.fs` 顶层，`HtmlFormatOptions.Default / Safe / Aggressive` 的语义保持不变。
 
-| 预设 | 行号 | 关键开关 |
-| --- | --- | --- |
-| `HtmlFormatOptions.Default` | `:53` | `CompressionLevel = Extreme`、删注释、折叠空白、去属性引号、去空属性、折叠布尔属性 |
-| `HtmlFormatOptions.Safe` | `:67` | `CompressionLevel = Safe`、**保留**注释与全部空白（`RemoveComments/CollapseWhitespace/RemoveAttributeQuotes/RemoveEmptyAttributes = false`） |
-| `HtmlFormatOptions.Aggressive` | `:76` | `CompressionLevel = Aggressive`，其余同 `Default` |
+### 性能与正确性边界
 
-`minify` 的执行顺序（`:195-219`）严格照选项叠加：去注释 → 按等级处理空白（`Safe` 只删标签间空白；`Aggressive` 折叠文本空白；`Extreme` 再加 `trimTextNodes`）→ 去属性引号 → 去空属性 → 折叠布尔属性 → 去可选闭合标签 → `Trim()`。
+- **CSS**：单遍扫描，不再为注释、空白、标点、颜色等多轮 `Regex.Replace` 生成整份中间字符串。字符串、`url(...)`、自定义属性值和 `calc()` 内的必要空格被保护；只做保守空白压缩，不删 0 单位、不缩短颜色、不改写结构。
+- **JavaScript**：单遍词法扫描，保护字符串、模板字符串、正则字面量；ASCII 之外换行也按行终止符处理；根据自动分号插入规则保留必要的换行，不再盲目把所有换行删掉。
+- **HTML**：正则全部预编译并复用；布尔属性与可选闭合标签从“每个标签一次 `StringBuilder.Replace`”改为一次正则替换；`format` 按缩进深度缓存缩进串，直接写 `
+`，不再反复创建等宽字符串。
+- **公开行为**：`minifyCss "a { color: red; }"` 仍输出带选择器前空格的 `a {color:red}`；现有 HTML 三档预设和 `_finalize.fsx` 注入的助手名称不变。
 
-`format`（`:235`）是逐 token 重建 HTML 的**词法级**美化：`pre`/`script`/`style`/`textarea` 内部不重排（`:239-242`），内联元素（`inlineTags`，`:92-96`）不增加缩进层级。
-
-**别记错**：`BuildRunner` **不调用** `Formatting`。这些能力只通过 `FinalizeScript.fs:232-237` 注入 `_finalize.fsx`，站点自己决定要不要 `rewriteFiles`（第 3 章的「README 与实现对账」已记录）。
+**别记错**：`BuildRunner` **不调用** `Formatting`。这些能力通过 `FinalizeScript.fs` 注入 `_finalize.fsx`，站点自己决定何时对 HTML/CSS/JS 调 `rewriteFiles`。Zess 自身的构建只负责生成展开后的 CSS，压缩必须在这里完成。
 
 ---
 

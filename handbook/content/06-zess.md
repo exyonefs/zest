@@ -4,282 +4,221 @@ title = "第 6 章 Zess 样式编译器"
 
 # 第 6 章 Zess 样式编译器
 
-**写给**：主题作者，以及要扩展样式语法的维护者。
-**代码**：`src/Zest.Zess/**`（16 个文件，独立 NuGet 包）。
-**位置**：Zess 是 CSS 的**超集**，不是「另一门 CSS」。合法 CSS 基本都能直接过，只有少数关键字会被规范化。
+**写给**：主题作者、Starter 样式维护者，以及扩展 Zess 语法的开发者。
+**代码**：`src/Zest.Zess/**`（独立 NuGet 包，无第三方依赖）。
+
+Zess 现在分成两层职责：
+
+- **语言编译**：把变量、混入、嵌套、控制流等 Zess 语法变成 CSS 片段；
+- **构建图**：用 `@use` 取定义、`@bundle` 组装 CSS，决定顺序、层、缓存与产物。
+
+CSS 压缩**不属于 Zess**。Zess 永远输出展开后的 CSS，站点构建完成后再由 `Zest.Pipeline.Formatting.minifyCss` 压缩。
 
 ---
 
-## 6.1 公开 API
+## 6.1 包结构与编译顺序
+
+目录与 `Zest.Zeta` 使用同一套分层规范：
+
+| 目录 | 职责 |
+| --- | --- |
+| `Model/` | 公共契约：`ZessBuildOptions`、诊断、产物、资源、统计 |
+| `Runtime/` | glob、内容寻址产物库、旧版文件缓存 |
+| `Syntax/` | AST：`ZessNode`、`Declaration`、`SourcePos` |
+| `Parsing/` | 块解析、表达式扫描、`@use`/`@forward`/`@bundle` 指令扫描 |
+| `Evaluation/` | 变量与内建函数、模块接口、片段求值、打包图 |
+| `Rendering/` | CSS 写出与旧版行级 source map |
+| `Engine.fs` | 构建编排，以及 `ZessBuilder` / `Zess` / `Bundle` 公开入口 |
+
+F# 编译顺序：
+
+```text
+Model/ZessTypes
+ → Runtime/ZessGlob · ZessArtifactStore
+ → Syntax/Ast → Parsing/CoreParser
+ → Evaluation/BuiltinFunctions · ColorPipeline · MathEvaluator · Evaluator
+ → Parsing/BraceParser · IndentParser · Parser
+ → Evaluation/BuiltinStyles · UseResolver · UseModules
+ → Runtime/CompilationCache → Rendering/CssWriter
+ → Parsing/DirectiveScanner → Evaluation/BundleCompiler
+ → Engine.fs
+```
+
+旧入口 `Zess.processText` / `processFile` / `processFileTo`、`Bundle.compileDirectory` 仍保留；站点构建已改走新引擎。
+
+---
+
+## 6.2 新构建 API
 
 ```fsharp
-module Zess                                                // Zess.fs
-
-/// 文本 → CSS（无路径上下文，用于内存场景 / zest zess 单文件）
-let processText (content: string) : string                 // :221
-
-/// 文本 → CSS；basePath 用于解析 @use 的相对路径（构建期用这个）
-let processTextWithBase (basePath: string) (content: string) : string   // :240
-
-/// 文本 → CSS + source map JSON
-let processTextWithMap (basePath: string) (content: string) : string * string   // :253
-
-/// 文件 → CSS（自动带 basePath）
-let processFile (path: string) : string                     // :266
-
-/// 文件 → 目标文件（自动建目录，写 CSS 与可选 .map）
-let processFileTo (sourcePath: string) (targetPath: string) : unit   // :285
-
-let clearCaches () : unit                                  // :305
-```
-
-**出错怎么办**：
-
-- 解析期出问题，`eprintfn "Zess parse error: ..."` 之后跳过该行；
-- 求值期任何异常都会被捕获，最终输出一段 `/* Zess ERROR: ... */` 注释，而不是抛给构建（`Engine.fs:206-218`）。
-
-→ 所以「构建成功，但 CSS 里多了一段注释」，就是样式编译失败却没拦住构建。
-
----
-
-## 6.2 编译管线
-
-```
-源码
- ├─ CoreParser.extractVars / extractImports      @use / @import → 模块树
- ├─ 递归解析被 @use 的文件（Modules.resolveImports）
- ├─ 语法模式判定（Parser.selectMode）
- ├─ 各文件 parse → ZessNode list
- ├─ 合并变量（用户覆盖导入；`!default` 只在未定义时生效）
- ├─ 解析 AST 常量值（导入文件里可引用的变量）
- ├─ AST 合并（导入在前、用户在后 → 用户可覆盖）
- └─ CssWriter.compile → CSS (+ source map)
-```
-
-三个关键点（`Engine.fs:54-158`）：
-
-- **导入的 AST 先写，用户的 AST 后写**，同名选择器自然由用户覆盖。这也是「可覆写的工具类库」能成立的原因。
-- 变量解析是**多轮固定点**（`Evaluator.resolveValue`，最多 8 轮）。链式引用能解开，互相引用的变量也会在有界次数内停下。
-- 声明值在**输出时**才解析（`CssWriter.fs:389`），所以循环体里可以引用循环变量。
-
----
-
-## 6.3 三种语法模式
-
-`Parser.selectMode`（`Parsing/Parser.fs`）看的是**整份源码的特征**，不做逐行混合：
-
-| 模式 | 判定 | 特征 |
-| --- | --- | --- |
-| `BraceMode` | 存在 `{` | 标准 SCSS 风格 |
-| `BracketMode` | 出现 `[` 作为规则块 | 单行规则：`h1 [ font-size: 2rem; ]` |
-| `IndentMode` | 默认 | 缩进敏感，无花括号 |
-
-Bracket 模式会先被 `BraceParser` 规范成花括号形式，再走同一套解析器，所以两种花括号语法共享后面所有逻辑。
-
-### 示例（三种写法等价）
-
-```zess
-// ① 花括号
-.card {
-  padding: 16px;
-  &:hover { color: red; }
+let options = {
+    ZessBuildOptions.Create("assets/css") with
+        CacheDirectory = Some ".zest/cache/v2/zess"
+        AssetMode = RootRelative
 }
+
+let builder = ZessBuilder(options)
+
+let one = builder.BuildFile("assets/css/style.zess")
+let many = builder.Build([ "assets/css/style.zess"; "assets/css/admin.zess" ])
+let written = builder.BuildTo([ "assets/css/style.zess" ], "_site/assets/css")
 ```
 
-```zess
-// ② 方括号（starter 使用）
-let gap = 16px
-.card [ padding: gap; ]
-.card:hover  [ color: red; ]
-```
-
-```zess
-// ③ 缩进
-.card
-  padding: 16px
-  &:hover
-    color: red
-```
-
----
-
-## 6.4 语言特性
-
-### 变量
-
-```zess
-$brand: #0d6efd;          // SCSS 风格
-$brand: #000 !default;    // 未定义时才生效
-let gap = 16px            // F# 风格（方括号/缩进模式下更自然）
-```
-
-引用可以写 `$brand`，也可以写裸名 `brand`，`resolvePass` 两种都认（`Evaluator.fs`）。链式引用最多 8 轮。
-
-### 规则、嵌套、父选择器
-
-```zess
-.card {
-  padding: gap;
-  &__title { font-weight: 700; }     // BEM：&__title
-  &:hover  { opacity: .9; }          // & 展开父选择器
-  .dark & { background: #000; }      // & 出现在任意位置
-}
-```
-
-### 数学与颜色
-
-`MathEvaluator` 管 `+ - * /`、括号与单位，`ColorPipeline` 管颜色函数（`lighten`、`darken`、`mix`、`rgba` 等）。两者都在**值解析阶段**执行，因此能出现在任何声明值里：`width: 100% - gap * 2`。
-
-### 控制流
-
-```zess
-@if $theme == "dark" { ... } @else if $theme == "light" { ... } @else { ... }
-@each $name, $color in $palette { .text-#{$name} { color: $color; } }
-@for $i from 1 through 4 { .mt-#{$i} { margin-top: #{$i * 4}px; } }
-```
-
-- `@each` 认列表与 map 两种形态（`CssWriter.fs:414-426`）。
-- 循环变量替换作用在**选择器、声明、嵌套节点**三处（`substituteNodeVars`，`CssWriter.fs:202`）。
-- 每次迭代的结果都会缓存（`cacheStore`，`CssWriter.fs:332`），大循环不会重复求值。
-
-### mixin
-
-```zess
-@mixin button($bg, $fg: #fff) {
-  background: $bg;
-  color: $fg;
-  @content;                    // 插入调用方内容
-}
-.btn { @include button(#0d6dfd) { border: 0; } }
-```
-
-`@include` 在 `CssWriter.fs:223-260` 展开：参数名换成实参值（没给就用默认值）后替换进 mixin 体，`@content` 注入调用方的块。
-
-### 继承与复用
-
-```zess
-.btn-base { padding: 8px 16px; border-radius: 6px; }
-.btn { @extend .btn-base; color: #fff; }
-```
-
-`@extend` 把目标选择器追加进被继承规则的语义组，输出为并列选择器。
-
-### 导出 CSS 变量
-
-```zess
-@export $brand;        // → :root { --brand: #0d6efd; }
-@export $brand as --color-brand;
-```
-
-`@export` 把 Zess 里算好的值写成 CSS 自定义属性。这样运行时无论是 CSS、内联样式还是 JS，都能像普通变量一样读到它。
-
-### 响应式快捷标签
-
-`@sm` / `@md` / `@lg` / `@xl` 等断点简写会展开成 `@media (min-width: ...)`，阈值见 `BuiltinStyles.fs` 的断点表。完整形式照样能写：
-
-```zess
-@media (max-width: 640px) { .nav { display: none; } }
-```
-
-### 容错指令
-
-| 指令 | 行为 |
+| 成员 | 行为 |
 | --- | --- |
-| `@warn "msg"` | 打印到 stderr，继续编译 |
-| `@error "msg"` / `@debug` | 打印并终止当前文件（输出 `/* Zess ERROR */`） |
+| `BuildFile(path)` | 编译单个入口，返回内存产物 |
+| `Build(paths)` | 共享同一次内容缓存的并行多入口构建 |
+| `BuildTo(paths, outputDir)` | 先处理资源，再原子替换 CSS；失败入口不覆盖旧产物 |
 
-### 其它
+`ZessBuildOptions`：
 
-- `@use "zest:..."` / `@import "..."`：模块导入（见 6.5）。
-- `@charset`、`@font-face`、`@keyframes`、`@supports`、`@page`、`@layer`、`@container` 等 at-rule 原样透传，未知 at-rule 也不报错。
+| 字段 | 说明 |
+| --- | --- |
+| `RootDirectory` | 解析路径的根；`@use`/`@bundle` 不允许逃出它 |
+| `CacheDirectory` | 可选；跨进程复用的内容寻址片段缓存 |
+| `MaxDegreeOfParallelism` | 图发现和入口编译的并行度 |
+| `AllowEmptyGlobs` | glob 无匹配时是否允许为空 |
+| `AssetMode` | `Preserve` 原样保留 URL；`RootRelative` 解析相对 `url()`、改写为根相对路径并登记资源 |
+
+`ZessBuildResult` 同时给出 `Outputs`、`Diagnostics`、`Stats`、`Elapsed`。诊断使用稳定代码（例如 `ZES1204` 空 glob、`ZES1402` bundle 循环、`ZES1501` 重复打包），源码错误不会变成可发布的 CSS 注释。
+
+`Stats` 故意暴露 `FilesRead`、`FilesParsed`、`FragmentsCompiled`、`FragmentsReused`、`DiskCacheHits`：测试和基准据此证明第二次构建**没有**重新解析或编译。
 
 ---
 
-## 6.5 内置模块（`@use "zest:..."`）
-
-`UseResolver.fs:18-50` 定义了内置命名空间。**没有隐式自动注入**：不写 `@use`，就不会生成对应的工具类。
-
-| 模块 | 内容 |
-| --- | --- |
-| `zest:utilities` | 组合工具类（默认打包的一组，见 `BuiltinStyles.utilities`） |
-| `zest:reset` | 基础重置 |
-| `zest:palette` / `zest:colors` | 调色板变量 + `text-*`/`bg-*` 工具类 |
-| `zest:layout` / `zest:layout-mixins` | 容器/栅格与对应 mixin |
-| `zest:animations` | 常用关键帧与动画类 |
-| `zest:gradients` | 渐变工具类 |
-| `zest:filters` | `blur`/`grayscale` 等滤镜工具类 |
-| `zest:composition` | 流式布局组合器 |
-| `zest:all` | 以上全部 |
+## 6.3 `@use`：只取定义，不输出 CSS
 
 ```zess
-@use "zest:palette"
-@use "zest:utilities"
+@use "./_tokens.zess" as t;
+@use "./_mixins.zess" as mx with ($radius: 4px);
+
+.card {
+  color: $t.color-text;
+  @include mx.surface;
+}
 ```
 
-解析顺序（`UseResolver`）：
+- 模块的顶层 CSS 不会随 `@use` 输出，只有被 `@bundle` 选中时才进入产物；
+- 变量通过 `$alias.name` 访问，混入通过 `@include alias.name` 调用；
+- 模板块内的变量、混入名会被加上模块前缀，避免多个文件同名互相覆盖；
+- `@use ... with ($name: value)` 只能配置目标中声明为 `!default` 的变量，值必须是单行字面量，且只能在模块首次求值前配置；
+- `@forward` 转发目标模块的导出，供二次分发使用；
+- `@use` / `@forward` 构成循环时报告完整模块链。
 
-1. `zest:` 前缀 → 内置，不读盘；
-2. 相对路径 → 相对**当前文件所在目录**（也就是 `processTextWithBase` 的 `basePath`）；
-3. 绝对路径不做限制，但 `Cache` 会记录依赖，文件一改就触发重编译。
-
-`@use` 的命名空间与变量可见性由 `Modules.fs` 处理；导入文件里的 `!default` 变量不会覆盖用户已经定义的同名变量。
-
----
-
-## 6.6 输出与优化
-
-最后生成文本的是 `CssWriter`（`Rendering/CssWriter.fs`）：
-
-| 能力 | 说明 | 位置 |
-| --- | --- | --- |
-| 选择器缓存 | `classCache` 缓存已拼好的类名 | `:117` |
-| 厂商前缀 | `prefixMap` 按属性补 `-webkit-` 等 | `:62` |
-| 值规范化 | `letter-spacing: none` → `normal`（`Evaluator.normalizePropertyValue`） | `Evaluator.fs:432` |
-| 压缩 | `minify` 选项（`zest zess --minify` 走此路径） | `Engine` 参数 |
-| Source map | `processTextWithMap` 返回 `(css, mapJson)` | `Engine.fs:253` |
-
-`processFileTo` 会在目标文件旁写 `xxx.css.map`，并在 CSS 末尾追加 `/*# sourceMappingURL=xxx.css.map */`。
+模块的依赖关系参与内容键：被导入文件变化后，依赖它的片段不会复用旧结果。
 
 ---
 
-## 6.7 缓存
+## 6.4 `@bundle`：主文件决定最终 CSS
 
-三层（模块注释 `Cache.fs:1-12`）：
-
-| 层 | 键 | 失效条件 |
-| --- | --- | --- |
-| `resultCache` | 源码 FNV-1a 哈希（上限 2048 条） | 源码变化 |
-| `parseCache` | 同上 | 源码变化 |
-| 文件级缓存（`assets/.zess-cache.log`） | 路径 | `mtime` + `SHA-256` 不一致，或**任一依赖文件**变了 |
-
-`AssetWriter.copyAssets` 靠 `Cache` 判断「能不能跳过编译」；`zest clean` 会删掉 `.zess-cache.log`。
-
-> 文件级缓存记了依赖，所以改 `_vars.zess` 会让所有 `@use` 它的样式重新编译。别手动删缓存条目，直接 `zest clean --cache`。
-
----
-
-## 6.8 在构建中的位置
-
-`AssetWriter.copyAssets`（`Build/AssetWriter.fs`）遍历 `assets/`：
-
-- `*.zess`（非 `_` 前缀）→ `Zess.processFileTo` → 输出同名 `.css`；
-- `_*.zess` → 只作为 partial 被 `@use`，本身不产出；
-- **没有**资产指纹功能（`[build] cache_busting` 已删除）。需要的话，在 `_finalize.fsx` 里用 `rewriteFiles` 自己加 `?v=…`。
-
-也可以单独跑：
-
-```bash
-zest zess assets/css/style.zess -o dist/style.css --map
+```zess
+@bundle "./_tokens.zess" into layer(tokens);
+@bundle "./_base.zess" into layer(base);
+@bundle "./_layout.zess" into layer(layout);
+@bundle "./_components.zess" into layer(components);
 ```
 
+语法：
+
+```zess
+@bundle "<path-or-glob>"
+    [except "<glob>" ["<glob>" ...]]
+    [into layer(<name>)]
+    [repeat]
+    [allow-empty];
+```
+
+行为：
+
+- 单个文件、glob 和排除模式都相对**声明指令的文件**解析；glob 命中按规范相对路径排序，与文件系统遍历顺序无关；
+- 片段递归展开：子片段里的 `@bundle` 先完成，再占据父片段中的位置；
+- 同一规范文件在一个产物中只输出一次；重复出现报 `ZES1501`，确实需要两次时写 `repeat`；
+- `into layer(name)` 把片段包进 CSS cascade layer，并在产物开头按首次出现顺序输出 `@layer a, b;`；
+- 打包循环报 `ZES1402`，并给出引用链；
+- `.css` 可以参与排序、分层、URL 改写和压缩（压缩在 Pipeline），不会被当成 Zess 解析；
+- CSS `@import` 仍表示浏览器导入，不会自动内联；
+- 空匹配默认报错，`allow-empty` 或选项 `AllowEmptyGlobs` 可放行。
+
+`@bundle` 是唯一决定 CSS 归属和顺序的指令；`@use` 不偷偷附带样式，删除一个语言依赖不会改变已有规则数量。
+
 ---
 
-## 6.9 注意事项
+## 6.5 模块求值与隔离
 
-1. **语法模式按整文件判定**，别在同一个文件里混用花括号和纯缩进。
-2. **只有 `@else if`，没有 `@elseif`**（这点与 Zeta 不同）。
-3. **错误不阻断构建**，失败的表现是 CSS 里多出 `/* Zess ERROR: ... */`。
-4. **`!default` 的语义是「未定义才赋值」**，导入顺序决定最终值。先 `@use` 工具库、后写自己的变量，才能覆盖。
-5. **`@extend` 只作用于当前文件已解析的规则**，跨文件 `@extend` 可能因为合并顺序而失效。
-6. **`@export` 后面跟的是 CSS 变量名**，不要带 `$`。
-7. **裸名变量解析发生在输出阶段**，所以 `content: "brand"` 这样的字符串字面量可能被当成变量；必要时加引号或换个写法。
+`Evaluation/BundleCompiler.fs` 先为“文件 + 配置”分配接口键：
+
+```text
+接口键 = hash(引擎版本, 路径, 内容哈希, 配置,
+             全部 @use 目标的接口键, 全部 @forward 目标的接口键)
+片段键 = hash(引擎版本, 路径, 内容哈希, 自身默认接口键,
+             资源模式, 每个 @bundle 目标的片段键)
+```
+
+为实际求值模块时：
+
+1. 用配置替换 `$name: ... !default`；
+2. 提取本模块变量与 `@mixin` 名，并按接口键生成前缀；
+3. 重写本模块的变量引用、混入定义和混入调用；跨模块混入解析到目标前缀；
+4. 递归合并依赖的导出，但只把当前文件编译为 CSS 片段；
+5. `CssWriter.compileUncached` 生成片段，`@bundle` 占位规则再被已编译子片段替换。
+
+这样既复用了旧的表达式/颜色/数学/混入执行器，又给新构建图提供了模块作用域和稳定的缓存身份。
+
+---
+
+## 6.6 内容寻址缓存与并发
+
+- 文件读取和指令扫描按发现波次并行；独立入口并行编译；
+- 同一片段键只编译一次，并发调用等待同一个任务；
+- 内存缓存以片段键为身份，可跨多次 `Build` 复用；
+- 可选磁盘缓存位于宿主提供的目录，格式带版本和 CSS 摘要；条目损坏、截断或版本不符按未命中处理；
+- **失效依据是输入内容哈希**，不是修改时间。同尺寸改写并保留 mtime 仍会得到新键；缓存只是加速层，删除后结果不变；
+- `BuildTo` 写 CSS 与资源都使用同目录临时文件加原子替换。
+
+第二遍构建同一内容时 `FragmentsCompiled = 0`、`FilesParsed = 0`；只有计划或键真正变化才重新求值。
+
+---
+
+## 6.7 资源与产物
+
+`AssetMode = RootRelative` 时，片段里的相对 `url()`：
+
+1. 相对声明它的文件解析；
+2. 校验目标在 `RootDirectory` 内且存在；
+3. 改写为 `/相对根目录` 路径，并把资源登记到片段；
+4. 父片段合并子片段的资源清单；
+5. `BuildTo` 把资源复制到输出目录下相同相对路径，和 CSS 一起原子写入。
+
+`data:`、绝对 URL、片段引用、`var()` 等不参与改写。缺少资源或越界是构建错误（`ZES1601` / `ZES1602`），不会留下半成品 CSS。
+
+新构建 API 暂不生成 source map；需要映射的旧入口仍可使用 `Zess.processTextWithMap`。新语法尚未实现的编辑器/函数式语言扩展不会在文档里冒充可用功能。
+
+---
+
+## 6.8 压缩边界
+
+Zess **不压缩 CSS**：
+
+- `CssWriter` 不再包含压缩器，也不再响应 `@option minify`；
+- `ZessBuildOptions` 没有压缩开关，`BuildTo` 写出展开的 CSS；
+- 需要压缩时，站点在 `_finalize.fsx` 调用 `Formatting.minifyCss`，实现位于 `Zest.Pipeline/Formatting/CssFormatting.fs`。
+
+这样压缩规则（空白、自定义属性、URL、字面量保护）只有一份实现，Zess 的输出也是可测试的稳定中间产物。
+
+---
+
+## 6.9 Starter 中的真实用法
+
+Starter 的样式已经拆成定义模块、混入模块和 CSS 片段：
+
+```text
+assets/css/
+├── style.zess       入口：@use 定义，@bundle 片段，放页面级覆盖
+├── _tokens.zess     设计 token；定义 + 可选 :root CSS
+├── _mixins.zess     共享声明混入
+├── _base.zess       重置与基础排版
+├── _layout.zess     页面框架
+└── _components.zess 内容组件
+```
+
+`style.zess` 不直接堆叠全部规则，只负责层顺序和响应式/打印覆盖；每个片段自己 `@use` 所需定义。构建时只有 `style.zess` 是入口，`_` 开头的文件只作为模块或片段被引用。

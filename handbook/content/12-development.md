@@ -105,9 +105,10 @@ dotnet publish src/Zest.Cli/Zest.Cli.csproj -c Release -r win-x64 --self-contain
 
 ### 12.5.2 新增 Zess 内置模块（`@use "zest:xxx"`）
 
-1. 在 `src/Zest.Evaluation/UseResolver.fs`（`@use` 解析）与 `Evaluation/UseModules.fs` / `Evaluation/BuiltinStyles.fs`（内置规则与样式）里，把 `zest:xxx` 映射到一份新规则；
-2. 模块内只允许声明变量与 `@mixin`（Zess 没有函数，只有 mixin）；
-3. 加测试并跑 `tests/Zest.Compiler.Tests` 的 Zess 套件。缓存层（第 6 章的三层缓存）会跨用例残留，测试里记得 `Zess.clearCaches()`。
+1. 在 `src/Zest.Zess/Evaluation/UseResolver.fs` 登记 `zest:xxx` 对应的源码；样式内容放 `Evaluation/BuiltinStyles.fs`。
+2. 内置模块与用户模块遵守同一规则：`@use` 只导出变量和混入，顶层 CSS 必须由入口 `@bundle "zest:xxx"` 显式放入产物。
+3. 模块接口按内容哈希缓存；新增或修改模块会改变接口键，无需手清旧编译结果。测试用 `Zess.clearCaches()` 只重置旧版缓存；新构建会话使用独立内容缓存，不应依赖进程级“清空所有”。
+4. 加测试并跑 `tests/Zest.Zess.Tests`。`@bundle` 分层、glob、缓存复用和错误代码的用例在 `CompilerTests.fs`。
 
 ### 12.5.3 新增 CLI 命令
 

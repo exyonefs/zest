@@ -23,7 +23,9 @@
 // so anything added later is covered without naming it. It rewrites only files
 // whose text actually changed, so a rebuild of an unchanged site leaves every
 // timestamp — and every incremental cache — alone.
-rewriteFiles ".html" formatHtml
+
+// If you want to enable HTML formatting, uncomment the next line.
+// rewriteFiles ".html" formatHtml
 
 // More examples — uncomment what you need.
 //

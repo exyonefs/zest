@@ -28,6 +28,7 @@ obj/
 Thumbs.db
 
 # Zest
+.zest/
 docs/
 site/
 _site/

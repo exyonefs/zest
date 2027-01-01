@@ -288,7 +288,8 @@ LayoutChain.fs:318  applyLayoutsBatched tasks layouts includes config globalData
 | --- | --- |
 | `<output>/.zest-cache.log` | 每页：时间戳、输出路径、内容哈希 |
 | `<output>/.zest-deps.log` | `# templates` 段（模板→哈希）+ `# deps` 段（模板→依赖它的页面） |
-| `<output>/assets/.zess-cache.log` | Zess 编译缓存与依赖（`AssetWriter` 维护） |
+
+Zess 片段缓存不在输出目录，而在 `<project>/.zest/cache/v2/zess`，以内容寻址产物库保存；入口文件、模块接口和片段键的规则见第 6 章。
 
 ### 三重判定
 
@@ -330,26 +331,20 @@ zest clean              # 删除输出目录与缓存
 
 ## 3.6 资产复制与 Zess 集成
 
-```fsharp
-AssetWriter.copyAssets (root: string) (outputDir: string) (config: SiteConfig) : unit   // AssetWriter.fs:12
-```
+`AssetWriter.copyAssets / copyAssetsWith / copyLayeredAssets`（`src/Zest.Compiler/Build/AssetWriter.fs`）负责 `<root>/assets/**` → `<outputDir>/assets/**`，但两类文件走不同路径：
 
-行为：
+- **普通资产**：按相对路径复制，仍用 `force` 或“源文件比目标新”决定是否覆盖；
+- **`.zess` 入口**：所有非 `_` 开头的文件交给 `ZessBuilder.BuildTo(entries, dst)`，在同一个构建会话里并行编译；`_name.zess` 是模块/片段，只参与 `@use` 或 `@bundle`，不单独产出 CSS。
 
-- 递归复制 `<root>/assets/**` → `<outputDir>/assets/**`；
-- **跳过**以 `_` 开头的 `.zess`（如 `_vars.zess`），不产出 CSS；
-- `.zess` 编译成同名 `.css`，并带上 source map；
-- **不做**资产指纹。曾声明过的 `[build] cache_busting` 已随死配置键一起移除；需要指纹，就在 `_finalize.fsx` 里用 `rewriteFiles` 自己加 `?v=…`；
-- 复用 `assets/.zess-cache.log`，内容没变、依赖没变就跳过编译（`Zess.Cache`）。
+集成细节：
 
-`zess` 也能单独编译一个文件：
+- `ZessBuildOptions.RootDirectory = assets/`，因此 Zess 相对路径不能逃出资产目录；
+- 磁盘缓存位于 `<project>/.zest/cache/v2/zess`，由内容哈希判断复用，不再依赖 `.zess-cache.log`；
+- 入口文件可使用 `@use`（只取定义）、`@forward`、`@bundle`（组装 CSS、分层、glob、去重）；这正是 Starter 样式的构建路径；
+- 资源模式保持 `Preserve`，普通资产复制后与原 CSS 的相对 `url()` 关系仍成立；
+- 失败入口不会写出新的 CSS，诊断以 `[Zess CODE] file:line message` 写到 stderr。
 
-```bash
-zest zess styles/main.zess -o dist/main.css
-zest zess styles/main.zess --map
-```
-
-（实现见 `src/Zest.Cli/Command/ZessCommand.cs` → `Zess.processFileTo`。）
+独立命令 `zest zess <in> [-o out] [--map]` 仍保留旧的单文件 API（`Zess.processTextWithMap` / `processFile`），用于不需要打包图的单文件场景；站点构建不再走它。
 
 ---
 

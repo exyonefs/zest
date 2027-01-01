@@ -11,17 +11,12 @@ open Zest.Zess
 module AssetWriter =
 
     /// Copy assets/ to the output directory, compiling .zess to .css on the way.
-    let internal copyAssetsWith (force: bool) (projectRoot: string) (outputDir: string) =
+    let internal copyAssetsWithCache (force: bool) (projectRoot: string) (cacheRoot: string) (outputDir: string) =
         let src = Path.Combine(projectRoot, "assets")
         if not (Directory.Exists src) then 0
         else
             let dst = Path.Combine(outputDir, "assets")
             Directory.CreateDirectory(dst) |> ignore
-            // A stylesheet compiles to CSS that depends on the files it `@use`s,
-            // so the compile cache has to survive between runs. Keep it beside
-            // the build cache, not in the published output tree.
-            let cssCacheFile = Path.Combine(projectRoot, ".zest", "cache", "v1", "zess.log")
-            CompilationCache.load cssCacheFile
             let createdDirs = ConcurrentDictionary<string, byte>()
             let ensureDir (target: string) =
                 let dir = Path.GetDirectoryName(target)
@@ -29,12 +24,7 @@ module AssetWriter =
                     createdDirs.GetOrAdd(dir, fun _ ->
                         Directory.CreateDirectory(dir) |> ignore
                         1uy) |> ignore
-            let mutable n = 0
-            // Single file system traversal, parallel processing.
-            // Directory.GetFiles(AllDirectories) throws on an unreadable
-            // sub-directory (and would follow symlinks out of the tree), which
-            // would abort the whole asset copy. Walk manually, skipping
-            // reparse points and swallowing per-directory failures.
+            let n = ref 0
             let enumerateFiles (root: string) =
                 let results = ResizeArray<string>()
                 let rec walk (dir: string) =
@@ -52,36 +42,43 @@ module AssetWriter =
                 walk root
                 results.ToArray()
             let files = enumerateFiles src
-            Parallel.ForEach(files, fun (file: string) ->
-                let ext = Path.GetExtension(file).ToLowerInvariant()
-                // `_name.zess` is a partial: it reaches the output only inlined
-                // into the entry sheet that imports it with `@use`. Skipping it
-                // keeps `_name.css` out of the published assets.
-                let isPartial = ext = FileTypes.Zess && FileTypes.isZessPartial file
-                if not isPartial then
-                    let rel = Path.GetRelativePath(src, file)
-                    let srcLastWrite = File.GetLastWriteTimeUtc(file)
-                    if ext = FileTypes.Zess then
-                        let target = Path.Combine(dst, Path.ChangeExtension(rel, FileTypes.Css))
-                        ensureDir target
-                        let stale =
-                            force
-                            || not (File.Exists target)
-                            || srcLastWrite > File.GetLastWriteTimeUtc(target)
-                            || CompilationCache.dependenciesChanged file
-                        if stale then
-                            Zess.processFileTo file target |> ignore
-                    else
-                        let target = Path.Combine(dst, rel)
-                        ensureDir target
-                        if force || not (File.Exists target) || srcLastWrite > File.GetLastWriteTimeUtc(target) then
-                            try File.Copy(file, target, overwrite = true)
-                            with ex -> eprintfn "[Zest] WARN: failed to copy asset '%s': %s" file ex.Message
-                    System.Threading.Interlocked.Increment(&n) |> ignore) |> ignore
-            // Persist the dependency timestamps so the next run can tell a
-            // changed partial from an untouched one.
-            CompilationCache.save cssCacheFile
-            n
+            let isZess (file: string) =
+                Path.GetExtension(file).Equals(FileTypes.Zess, StringComparison.OrdinalIgnoreCase)
+            let isPartial (file: string) =
+                isZess file && FileTypes.isZessPartial file
+            let zessEntries =
+                files
+                |> Array.filter (fun f -> isZess f && not (isPartial f))
+            let plainAssets = files |> Array.filter (fun f -> not (isZess f))
+
+            // Non-Zess assets keep their byte-identical copy path. Zess entries
+            // go through the bundling engine so @use/@bundle, content hashing
+            // and the persistent artifact cache apply to real site builds too.
+            Parallel.ForEach(plainAssets, fun (file: string) ->
+                let rel = Path.GetRelativePath(src, file)
+                let target = Path.Combine(dst, rel)
+                ensureDir target
+                let srcLastWrite = File.GetLastWriteTimeUtc(file)
+                if force || not (File.Exists(target)) || srcLastWrite > File.GetLastWriteTimeUtc(target) then
+                    try File.Copy(file, target, overwrite = true)
+                    with ex -> eprintfn "[Zest] WARN: failed to copy asset '%s': %s" file ex.Message
+                System.Threading.Interlocked.Increment(n) |> ignore) |> ignore
+
+            if zessEntries.Length > 0 then
+                let options = {
+                    ZessBuildOptions.Create(src) with
+                        CacheDirectory = Some(Path.Combine(cacheRoot, ".zest", "cache", "v2", "zess"))
+                        MaxDegreeOfParallelism = Environment.ProcessorCount
+                }
+                let result = (ZessBuilder options).BuildTo(zessEntries, dst)
+                for diagnostic in result.Diagnostics do
+                    if diagnostic.Severity = ZessSeverity.Failure then
+                        eprintfn "[Zess %s] %s:%d %s" diagnostic.Code diagnostic.File diagnostic.Line diagnostic.Message
+                n.Value <- n.Value + result.Outputs.Length
+            n.Value
+
+    let internal copyAssetsWith (force: bool) (projectRoot: string) (outputDir: string) =
+        copyAssetsWithCache force projectRoot projectRoot outputDir
 
     let internal copyAssets (projectRoot: string) (outputDir: string) =
         copyAssetsWith false projectRoot outputDir
@@ -136,7 +133,7 @@ module AssetWriter =
                     let target = Path.Combine(stageAssets, kv.Key)
                     Directory.CreateDirectory(Path.GetDirectoryName target) |> ignore
                     File.Copy(kv.Value, target, overwrite = true)
-                copyAssetsWith true stageRoot outputDir
+                copyAssetsWithCache true stageRoot projectRoot outputDir
             finally
                 try if Directory.Exists stageRoot then Directory.Delete(stageRoot, recursive = true) with _ -> ()
 

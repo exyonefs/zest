@@ -53,7 +53,7 @@ let applyBasePath (html: string) =
 // 注入的 minifyHtml 走 Safe 档（保留注释与空白），压不出多少体积；
 // 这里直接用 Extreme 档，<pre>/<script>/<style>/<textarea> 的内容不受影响。
 let minifyHtmlFull (html: string) : string =
-    Zest.Compiler.Rendering.Formatting.minifyDefault html
+    Zest.Pipeline.Formatting.minifyDefault html
 
 // HTML 先改写链接、再加部署前缀，最后压缩；CSS 与 JS 各自独立处理。
 rewriteFiles ".html" (fun html ->

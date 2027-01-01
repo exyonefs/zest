@@ -292,20 +292,44 @@ rewriteFiles ".html" formatHtml
 
 ## 10.8 样式：`assets/css/style.zess`
 
-Starter 只有一个样式表 `assets/css/style.zess`（11.9 KB），用的是**F# 风格的 Zess 方言**（第 6 章）：
+Starter 的样式不再是一份巨型文件，而是按 Zess 2 的“模块 / 片段 / 打包入口”拆分：
+
+```text
+Starter/assets/css/
+├── style.zess        入口：组装片段、声明层顺序、页面级覆盖
+├── _tokens.zess      token 定义 + :root 自定义属性
+├── _mixins.zess      共享混入（surface、focus-ring）
+├── _base.zess        重置与基础排版
+├── _layout.zess      页面骨架、页眉、页脚
+└── _components.zess  条目、列表、分页、标签与归档组件
+```
+
+入口只做四件事：
 
 ```zess
-let color-text    = #1c1c1a
-let width-content = 40rem
+@use "./_tokens.zess" as t;
+
+@bundle "./_tokens.zess" into layer(tokens);
+@bundle "./_base.zess" into layer(base);
+@bundle "./_layout.zess" into layer(layout);
+@bundle "./_components.zess" into layer(components);
+
+@layer overrides { /* 响应式、打印、减少动态 */ }
 ```
-（`style.zess:30-38`）
 
-- 构建时编译成同目录的 `style.css`（`style.zess:18-20` 的注释），布局用 `/assets/css/style.css` 引用（`shell.zeta:39`）。
-- 命名规范写在文件头（`:4-16`）：`block__part--state`，并且「每个类名只有一处产出者」。
-- 字体只用系统字体栈，不发网络请求（`:27-28`）。
-- 想加样式就改 `.zess`（变量、嵌套、mixin 都能用），别直接改 `_site/` 里的 CSS——下次构建就盖掉了。
+- `@use` 只拿定义，片段自己的 CSS 不会跟着导入；
+- `@bundle` 才决定输出顺序和 cascade layer，产物开头自动生成 `@layer tokens, base, layout, components;`；
+- 片段内通过 `$t.color-*` 等命名空间读取 token，或使用 `:root` 暴露的 CSS 自定义属性做运行时主题；
+- 公共声明放入 `_mixins.zess`，`blockquote` 与焦点环复用混入，避免复制片段；
+- `_` 开头文件不会单独变成 CSS，只有主入口产出一份 `style.css`；布局继续在 `/assets/css/style.css` 引用它。
 
----
+写样式时的约定：
+
+1. 新 token 进 `_tokens.zess`，同时决定是编译期值、运行时变量，还是两者都要；
+2. 可复用声明进混入；只在多个组件出现才提取，避免为抽象而抽象；
+3. 新组件片段用 `_components.zess` 或独立 `_name.zess`，再由 `style.zess` 用 `@bundle` 排进层；
+4. 响应式/打印覆盖留在入口的 `@layer overrides`，不要散落到基础片段里；
+5. 不要手改 `_site/` 下的 CSS；压缩由 Pipeline 在 `_finalize.fsx` 里处理，Zess 只生成展开的 CSS。
 
 ## 10.9 常用任务配方
 

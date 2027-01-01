@@ -38,7 +38,6 @@ type ZessAsset = {
 type ZessBuildOptions = {
     RootDirectory: string
     CacheDirectory: string option
-    SourceMap: bool
     MaxDegreeOfParallelism: int
     AllowEmptyGlobs: bool
     AssetMode: ZessAssetMode
@@ -46,7 +45,6 @@ type ZessBuildOptions = {
     static member Create(rootDirectory: string) =
         { RootDirectory = IO.Path.GetFullPath rootDirectory
           CacheDirectory = None
-          SourceMap = false
           MaxDegreeOfParallelism = Environment.ProcessorCount
           AllowEmptyGlobs = false
           AssetMode = Preserve }
