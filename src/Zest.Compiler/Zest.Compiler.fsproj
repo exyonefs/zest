@@ -29,9 +29,6 @@
     <Compile Include="Model/Slug.fs" />
     <Compile Include="Model/Diagnostics.fs" />
 
-    <!-- Media: the built-in image processor (ImageSharp-backed) -->
-    <Compile Include="Media/ImageProcessor.fs" />
-
     <!-- Templating: the Zeta engine wired to Zest's layout/include model -->
     <Compile Include="Templating/ZetaHost.fs" />
 
@@ -48,8 +45,6 @@
     <Compile Include="Rendering/Modifiers.fs" />
     <Compile Include="Rendering/Components.fs" />
     <Compile Include="Rendering/HtmlWriter.fs" />
-    <Compile Include="Rendering/Formatting.fs" />
-    <Compile Include="Rendering/Markdown.fs" />
     <Compile Include="Rendering/Djot.fs" />
     <!-- Authoring holds the single implementation of the inline content DSL
          (raw / md / markdown / js / javascript); PageBuilder delegates to it. -->
@@ -89,23 +84,12 @@
     <!-- Djot markup: the standalone Zest.Djot package (an F# port of
          djot.lua) backs `.djot` content pages and the `djot` helper. -->
     <ProjectReference Include="..\Zest.Djot\Zest.Djot.fsproj" />
+    <ProjectReference Include="..\Zest.Pipeline\Zest.Pipeline.fsproj" />
     <ProjectReference Include="..\Zest.Zess\Zest.Zess.fsproj" />
     <ProjectReference Include="..\Zest.Zeta\Zest.Zeta.fsproj" />
-    <!-- Markdown parsing (CommonMark + tables / task lists / footnotes /
-         auto-identifiers / autolinks / inline HTML) and image processing
-         (decode, resize, re-encode) for the built-in media pipeline. Both
-         are transitive dependencies of Zest.Markup, so the FSI isolation
-         copy in DslAssembly carries them into every hook script.
-         ImageSharp is pinned to the 3.1 line: it is the last Apache-2.0
-         release, and 4.x requires a paid license for Release builds. The
-         advisories NU1902/NU1903 report are decoder issues on malformed
-         input; Zest processes the site author's own images, which are
-         trusted content, and the 4.x alternative is not licensable for a
-         tool whose users build from source. Suppressed per advisory. -->
-    <PackageReference Include="Markdig" Version="1.4.1" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12">
-      <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
-    </PackageReference>
+    <!-- Markdown and image processing now live in Zest.Pipeline. Its
+         Markdig/ImageSharp transitive dependencies are copied into the FSI
+         isolation directory together with the library assembly. -->
   </ItemGroup>
 
 </Project>

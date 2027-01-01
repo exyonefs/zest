@@ -118,7 +118,7 @@ module PageStore =
                             // files without TOML headers pass through untouched.
                             let bodyText = FrontMatterParser.parseToml text |> snd
                             if ext = FileTypes.Markdown || ext = FileTypes.MarkdownLong then
-                                Zest.Compiler.Rendering.Markdown.toHtml bodyText
+                                Zest.Pipeline.Markdown.toHtml bodyText
                             elif FileTypes.isDjot ext then
                                 Zest.Compiler.Rendering.Djot.toHtml bodyText
                             else bodyText

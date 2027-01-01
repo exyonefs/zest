@@ -229,69 +229,41 @@ module ScriptHost =
     ///
     /// The generated declarations rely on the caller's preamble declaring
     /// `__projectRoot` first.
+    /// Emit `#r` directives for the standalone pipeline library and its
+    /// runtime dependencies. Returns true when the library was found. FSI
+    /// resolves dependencies from its own base directory, so the third-party
+    /// assemblies are named explicitly before the library that needs them.
+    let emitPipelineReferences (sb: StringBuilder) : bool =
+        try
+            let dslPath = DslAssembly.getIsolatedDslDll ()
+            let dir = Path.GetDirectoryName dslPath
+            let library = Path.Combine(dir, "Zest.Pipeline.dll")
+            if not (File.Exists library) then false
+            else
+                for dependency in [ "Markdig.dll"; "SixLabors.ImageSharp.dll" ] do
+                    let path = Path.Combine(dir, dependency)
+                    if File.Exists path then
+                        sb.AppendLine("#r @\"" + path + "\"") |> ignore
+                sb.AppendLine("#r @\"" + library + "\"") |> ignore
+                true
+        with _ -> false
+
     let commonHelpersSource (logTag: string) : string =
         let sb = StringBuilder()
+        let tag = fsharpLiteral logTag
 
-        // ExecResult — one contract serves both hooks: a pre-build script reads
-        // `stdout` to inject data, a post-build script reads `code` to react to
-        // a tool that failed.
-        sb.AppendLine("type ExecResult = { code: int; stdout: string; stderr: string }") |> ignore
-
-        // loadJson — parse a JSON file into dictionaries, arrays and scalars.
-        // JsonElement values are unusable from F# without walking them by hand.
-        sb.AppendLine("let rec private __jsonNative (el: JsonElement) : obj =") |> ignore
-        sb.AppendLine("    match el.ValueKind with") |> ignore
-        sb.AppendLine("    | JsonValueKind.Object -> el.EnumerateObject() |> Seq.map (fun p -> p.Name, __jsonNative p.Value) |> dict |> box") |> ignore
-        sb.AppendLine("    | JsonValueKind.Array -> el.EnumerateArray() |> Seq.map __jsonNative |> Seq.toArray |> box") |> ignore
-        sb.AppendLine("    | JsonValueKind.String -> box (el.GetString())") |> ignore
-        sb.AppendLine("    | JsonValueKind.Number -> match el.TryGetInt64() with | true, l -> box l | _ -> box (el.GetDouble())") |> ignore
-        sb.AppendLine("    | JsonValueKind.True -> box true") |> ignore
-        sb.AppendLine("    | JsonValueKind.False -> box false") |> ignore
-        sb.AppendLine("    | _ -> null") |> ignore
-        sb.AppendLine("let loadJson (path: string) : obj =") |> ignore
-        sb.AppendLine("    let full = if Path.IsPathRooted path then path else Path.Combine(__projectRoot, path)") |> ignore
-        sb.AppendLine("    __jsonNative (JsonSerializer.Deserialize<JsonElement>(File.ReadAllText full))") |> ignore
-
-        // loadToml — read a flat TOML table (sections and simple key = value).
-        sb.AppendLine("let loadToml (path: string) : IDictionary<string, obj> =") |> ignore
-        sb.AppendLine("    let full = if Path.IsPathRooted path then path else Path.Combine(__projectRoot, path)") |> ignore
-        sb.AppendLine("    let dict = Dictionary<string, obj>()") |> ignore
-        sb.AppendLine("    for line in File.ReadAllLines full do") |> ignore
-        sb.AppendLine("        let t = line.Trim()") |> ignore
-        sb.AppendLine("        if not (t.StartsWith(\"#\") || t.StartsWith(\"[\") || String.IsNullOrWhiteSpace t) then") |> ignore
-        sb.AppendLine("            let ci = t.IndexOf('=')") |> ignore
-        sb.AppendLine("            if ci > 0 then") |> ignore
-        sb.AppendLine("                let k = t.[..ci-1].Trim()") |> ignore
-        sb.AppendLine("                let v = t.[ci+1..].Trim().Trim('\"', '\\'')") |> ignore
-        sb.AppendLine("                dict.[k] <- box v") |> ignore
-        sb.AppendLine("    dict :> IDictionary<string, obj>") |> ignore
-
-        // loadEnv — read an environment variable. Option, not "" for absent:
-        // "unset" and "set to empty" are different answers.
-        sb.AppendLine("let loadEnv (key: string) : string option =") |> ignore
-        sb.AppendLine("    match Environment.GetEnvironmentVariable(key) with") |> ignore
-        sb.AppendLine("    | null -> None") |> ignore
-        sb.AppendLine("    | v when v = \"\" -> None") |> ignore
-        sb.AppendLine("    | v -> Some v") |> ignore
-
-        // consoleLog — the hook's reporting channel, tagged for the hook name.
-        sb.AppendLine("let consoleLog (message: string) = eprintfn \"[" + logTag + "] %s\" message") |> ignore
-
-        // exec — run an external command. Output is captured, never echoed:
-        // the caller decides what to print, so a hook reported in the build log
-        // always looks deliberate.
-        sb.AppendLine("let exec (command: string) (args: string list) : ExecResult =") |> ignore
-        sb.AppendLine("    use proc = new Process()") |> ignore
-        sb.AppendLine("    let quote (a: string) = if a.Contains ' ' then \"\\\"\" + a + \"\\\"\" else a") |> ignore
-        sb.AppendLine("    proc.StartInfo.FileName <- command") |> ignore
-        sb.AppendLine("    proc.StartInfo.Arguments <- args |> List.map quote |> String.concat \" \"") |> ignore
-        sb.AppendLine("    proc.StartInfo.UseShellExecute <- false") |> ignore
-        sb.AppendLine("    proc.StartInfo.RedirectStandardOutput <- true") |> ignore
-        sb.AppendLine("    proc.StartInfo.RedirectStandardError <- true") |> ignore
-        sb.AppendLine("    proc.Start()") |> ignore
-        sb.AppendLine("    let outTask = proc.StandardOutput.ReadToEndAsync()") |> ignore
-        sb.AppendLine("    let errTask = proc.StandardError.ReadToEndAsync()") |> ignore
-        sb.AppendLine("    proc.WaitForExit()") |> ignore
-        sb.AppendLine("    { code = proc.ExitCode; stdout = outTask.Result; stderr = errTask.Result }") |> ignore
+        // The names stay available to hook scripts, but the implementations
+        // live in Zest.Pipeline. Only the root binding (project vs output)
+        // belongs to the host.
+        sb.AppendLine("let readFile (path: string) : string = Zest.Pipeline.Files.readFile __projectRoot path") |> ignore
+        sb.AppendLine("let exists (path: string) : bool = Zest.Pipeline.Files.exists __projectRoot path") |> ignore
+        sb.AppendLine("let listFiles (path: string) : string list = Zest.Pipeline.Files.listFiles __projectRoot path") |> ignore
+        sb.AppendLine("let sizeOf (path: string) : int64 = Zest.Pipeline.Files.sizeOf __projectRoot path") |> ignore
+        sb.AppendLine("let loadJson (path: string) : obj = Zest.Pipeline.Data.loadJson __projectRoot path") |> ignore
+        sb.AppendLine("let loadToml (path: string) : IDictionary<string, obj> = Zest.Pipeline.Data.loadToml __projectRoot path") |> ignore
+        sb.AppendLine("let loadEnv (key: string) : string option = Zest.Pipeline.Data.loadEnv key") |> ignore
+        sb.AppendLine("let toJson (value: obj) : string = Zest.Pipeline.Data.toJson value") |> ignore
+        sb.AppendLine("let consoleLog (message: string) = Zest.Pipeline.Logging.write " + tag + " message") |> ignore
+        sb.AppendLine("let exec (command: string) (args: string list) : Zest.Pipeline.ExecResult = Zest.Pipeline.Processes.run command args") |> ignore
 
         sb.ToString()

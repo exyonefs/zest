@@ -210,11 +210,12 @@ jobs:
           dotnet test tests/Zest.Markup.Tests/Zest.Markup.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=markup.trx" --results-directory ./artifacts/test-results
           dotnet test tests/Zest.Cli.Tests/Zest.Cli.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=cli.trx" --results-directory ./artifacts/test-results
 
-      - name: Unit tests (Zest.Djot, Zest.Zess, Zest.Zeta)
+      - name: Unit tests (Zest.Djot, Zest.Zess, Zest.Zeta, Zest.Pipeline)
         run: |
           dotnet test tests/Zest.Djot.Tests/Zest.Djot.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=djot.trx" --results-directory ./artifacts/test-results
           dotnet test tests/Zest.Zess.Tests/Zest.Zess.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=zess.trx" --results-directory ./artifacts/test-results
           dotnet test tests/Zest.Zeta.Tests/Zest.Zeta.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=zeta.trx" --results-directory ./artifacts/test-results
+          dotnet test tests/Zest.Pipeline.Tests/Zest.Pipeline.Tests.fsproj --configuration Release --no-build --logger "trx;LogFileName=pipeline.trx" --results-directory ./artifacts/test-results
 
       - name: CLI integration tests
         run: >-

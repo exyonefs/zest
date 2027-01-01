@@ -65,6 +65,7 @@ module PrebuildScript =
     /// bindings, then the deferred result writer.
     let private buildPreamble (rootDir: string) (resultFile: string) =
         let sb = StringBuilder()
+        ScriptHost.emitPipelineReferences sb |> ignore
         sb.AppendLine("open System") |> ignore
         sb.AppendLine("open System.IO") |> ignore
         sb.AppendLine("open System.Diagnostics") |> ignore

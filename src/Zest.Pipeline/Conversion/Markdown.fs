@@ -1,4 +1,4 @@
-namespace Zest.Compiler.Rendering
+namespace Zest.Pipeline
 open System
 open System.Text.RegularExpressions
 open Markdig
@@ -11,7 +11,7 @@ open Markdig
 // templates link to), autolinks, definition lists, figures, custom
 // containers, emphasis extras, and raw inline HTML. Fenced code keeps its
 // `language-*` class, which is the hand-off point for a client-side
-// highlighter (highlight.js / Prism) that _finalize.fsx can inject.
+// highlighter (highlight.js / Prism) that a host pipeline can inject.
 //
 // Markdig emits author-provided URLs verbatim, so the finished HTML still
 // passes through the scheme denylist below: a pasted snippet must not

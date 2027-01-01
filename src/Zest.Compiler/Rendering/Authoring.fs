@@ -6,6 +6,7 @@ open System.Text
 open System.Text.RegularExpressions
 open Zest.Compiler.Model
 open Zest.Zess
+open Zest.Pipeline
 
 // ============================================================
 // Authoring — the single implementation of the inline content DSL

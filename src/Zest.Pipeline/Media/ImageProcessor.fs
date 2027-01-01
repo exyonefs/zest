@@ -2,8 +2,8 @@
 //
 // The built-in image processor: compress, resize, convert and thumbnail the
 // images a site references, then rewrite every reference so the site keeps
-// working. It is the engine behind the `processImages` entry point that
-// _finalize.fsx exposes.
+// working. Callers supply explicit output and source roots; the host decides
+// when this operation belongs in its pipeline.
 //
 // It runs after the site is written, when every image and every reference to
 // it exists. A run does four things, in order:
@@ -21,7 +21,7 @@
 //
 // Dependencies: SixLabors.ImageSharp
 
-namespace Zest.Compiler.Media
+namespace Zest.Pipeline
 open System
 open System.Collections.Concurrent
 open System.Collections.Generic
@@ -110,6 +110,20 @@ type ImageReport = {
 }
 
 module ImageProcessor =
+
+    /// Standard processing options for a build output and its content source.
+    /// Callers override individual fields with a record update.
+    let defaults (outputDir: string) (sourceDir: string) : ImageOptions =
+        { RootDir = outputDir
+          SourceDir = sourceDir
+          OutputDir = ""
+          Quality = 80
+          MaxWidth = 1920
+          Variants = []
+          Format = ImageOutputFormat.WebP
+          BaseUrl = ""
+          Extensions = [ ".jpg"; ".jpeg"; ".png"; ".webp" ]
+          ReplaceSource = true }
 
     /// ImageSharp cannot decode SVG — it is vector, not raster — so it is
     /// never processed even when an author lists the extension.

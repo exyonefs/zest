@@ -5,6 +5,7 @@ open System.Collections.Generic
 open Xunit
 open Zest.Compiler.Model
 open Zest.Compiler.Rendering
+open Zest.Pipeline
 open Zest.Tests.TestSupport
 
 module MarkdownAndAuthoringTests =

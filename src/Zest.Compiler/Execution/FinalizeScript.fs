@@ -111,36 +111,6 @@ module FinalizeScript =
             | "false" -> false
             | _ -> true
 
-    /// Third-party DLLs the conversion APIs load at runtime: Markdig backs
-    /// `md`, ImageSharp backs `processImages`. FSI resolves a #r'd assembly's
-    /// dependencies from its own base directory, not from the assembly's
-    /// folder, so each one is named explicitly — a missing line would
-    /// otherwise surface as a confusing load failure at the call site.
-    let private hookDependencies = [ "Markdig.dll"; "SixLabors.ImageSharp.dll" ]
-
-    /// Emit `#r` lines for the assemblies that carry the output-shaping and
-    /// conversion helpers (formatHtml / minifyCss / md / processImages).
-    ///
-    /// Reuses DslAssembly's isolated copy — the same folder FSI already loads
-    /// for every .zest.fsx page, so a second copy of the engine is never pulled
-    /// into the process. Returns false (emitting nothing) when the assemblies
-    /// cannot be located; the rest of the hook API still works, and a script
-    /// that calls a helper then fails with a plain "not defined".
-    let private emitAssemblyReferences (sb: StringBuilder) : bool =
-        try
-            let dslPath = DslAssembly.getIsolatedDslDll ()
-            let dir = Path.GetDirectoryName dslPath
-            let engineDll = Path.Combine(dir, "Zest.Compiler.dll")
-            if not (File.Exists engineDll) then false
-            else
-                sb.AppendLine("#r @\"" + engineDll + "\"") |> ignore
-                for dep in hookDependencies do
-                    let depPath = Path.Combine(dir, dep)
-                    if File.Exists depPath then
-                        sb.AppendLine("#r @\"" + depPath + "\"") |> ignore
-                true
-        with _ -> false
-
     /// Build the FSI preamble: shared helpers, injected context, then the
     /// output-shaping and error-policy switches. Everything the script can see
     /// is declared right here.
@@ -162,7 +132,7 @@ module FinalizeScript =
 
         let sb = StringBuilder()
         // `#r` directives must precede every other declaration in the script.
-        let hasShaping = emitAssemblyReferences sb
+        let hasShaping = ScriptHost.emitPipelineReferences sb
         sb.AppendLine("open System") |> ignore
         sb.AppendLine("open System.IO") |> ignore
         sb.AppendLine("open System.Diagnostics") |> ignore
@@ -205,76 +175,27 @@ module FinalizeScript =
         sb.AppendLine(ScriptHost.completionWriterSource doneFile) |> ignore
         sb.AppendLine() |> ignore
 
-        // ── File-system helpers ───────────────────────────────
-        // Reads resolve relative paths against the project root.
-        sb.AppendLine("""let readFile (path: string) : string =""") |> ignore
-        sb.AppendLine("""    let full = if Path.IsPathRooted path then path else Path.Combine(__projectRoot, path)""") |> ignore
-        sb.AppendLine("""    File.ReadAllText full""") |> ignore
-        sb.AppendLine("""let exists (path: string) : bool =""") |> ignore
-        sb.AppendLine("""    let full = if Path.IsPathRooted path then path else Path.Combine(__projectRoot, path)""") |> ignore
-        sb.AppendLine("""    File.Exists full || Directory.Exists full""") |> ignore
-        sb.AppendLine("""let listFiles (path: string) : string list =""") |> ignore
-        sb.AppendLine("""    let full = if Path.IsPathRooted path then path else Path.Combine(__projectRoot, path)""") |> ignore
-        sb.AppendLine("""    if not (Directory.Exists full) then []""") |> ignore
-        sb.AppendLine("""    else Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories)""") |> ignore
-        sb.AppendLine("""         |> Seq.map (fun f -> Path.GetRelativePath(full, f).Replace('\\', '/'))""") |> ignore
-        sb.AppendLine("""         |> Seq.sort""") |> ignore
-        sb.AppendLine("""         |> Seq.toList""") |> ignore
-        sb.AppendLine("""let sizeOf (path: string) : int64 =""") |> ignore
-        sb.AppendLine("""    let full = if Path.IsPathRooted path then path else Path.Combine(__projectRoot, path)""") |> ignore
-        sb.AppendLine("""    if File.Exists full then (FileInfo full).Length""") |> ignore
-        sb.AppendLine("""    elif Directory.Exists full then""") |> ignore
-        sb.AppendLine("""        Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories)""") |> ignore
-        sb.AppendLine("""        |> Seq.sumBy (fun f -> (FileInfo f).Length)""") |> ignore
-        sb.AppendLine("""    else 0L""") |> ignore
-        sb.AppendLine("""let toJson (value: obj) : string =""") |> ignore
-        sb.AppendLine("""    JsonSerializer.Serialize(value, JsonSerializerOptions(WriteIndented = true))""") |> ignore
-
-        // ── writeFile — the only write, confined to the output directory ──
-        sb.AppendLine("""let writeFile (path: string) (content: string) : unit =""") |> ignore
-        sb.AppendLine("""    let outRoot = Path.GetFullPath output_dir""") |> ignore
-        sb.AppendLine("""    let full = if Path.IsPathRooted path then Path.GetFullPath path else Path.GetFullPath(Path.Combine(outRoot, path))""") |> ignore
-        sb.AppendLine("""    let prefix = outRoot.TrimEnd(Path.DirectorySeparatorChar) + string Path.DirectorySeparatorChar""") |> ignore
-        sb.AppendLine("""    if not (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) then""") |> ignore
-        sb.AppendLine("""        failwithf "The post-build script may only write inside the output directory (%s); refused: %s" outRoot full""") |> ignore
-        sb.AppendLine("""    let dir = Path.GetDirectoryName full""") |> ignore
-        sb.AppendLine("""    if not (String.IsNullOrEmpty dir) then Directory.CreateDirectory dir |> ignore""") |> ignore
-        sb.AppendLine("""    File.WriteAllText(full, content, UTF8Encoding(false))""") |> ignore
+        // ── Output-root helpers ───────────────────────────────
+        // Common helpers already bind project-root reads and data access to
+        // Zest.Pipeline. Writes are the one operation anchored at output_dir.
+        sb.AppendLine("let writeFile (path: string) (content: string) : unit = Zest.Pipeline.Files.writeFile output_dir path content") |> ignore
+        sb.AppendLine("let rewriteFiles (extension: string) (transform: string -> string) : unit =") |> ignore
+        sb.AppendLine("    Zest.Pipeline.Files.rewriteFiles output_dir extension transform") |> ignore
         sb.AppendLine() |> ignore
 
         // ── Output shaping & conversion ───────────────────────
-        // HTML/CSS/JS pretty-printing and minification used to be [build]
-        // flags. They are post-build work here: the author decides what to
-        // apply, to which files, by calling these helpers explicitly. The
-        // Markdown and image APIs sit under the same guard — they need the
-        // same engine assemblies and degrade the same way.
+        // Implementations live in Zest.Pipeline; these bindings keep the
+        // established script names and anchor images to this build's roots.
         if hasShaping then
-            sb.AppendLine("open Zest.Compiler.Rendering") |> ignore
+            sb.AppendLine("open Zest.Pipeline") |> ignore
             sb.AppendLine("""let formatHtml (html: string) : string = Formatting.formatDefault html""") |> ignore
             sb.AppendLine("""let minifyHtml (html: string) : string = Formatting.minifySafe html""") |> ignore
             sb.AppendLine("""let formatCss (css: string) : string = Formatting.formatCss 2 css""") |> ignore
             sb.AppendLine("""let minifyCss (css: string) : string = Formatting.minifyCss css""") |> ignore
             sb.AppendLine("""let formatJs (js: string) : string = Formatting.formatJs 2 js""") |> ignore
             sb.AppendLine("""let minifyJs (js: string) : string = Formatting.minifyJs js""") |> ignore
-            // Markdown → HTML: the Markdig engine the page pipeline itself
-            // uses, for post-build jobs that need Markdown as HTML (RSS
-            // summaries, search indexes, README fragments).
-            sb.AppendLine("""let md (markdownText: string) : string = Zest.Compiler.Rendering.Markdown.toHtml markdownText""") |> ignore
-            // Image processing: one entry point, one options record.
-            // `imageDefaults` is pre-bound to the build output; the script
-            // overrides the fields it cares about.
-            sb.AppendLine("open Zest.Compiler.Media") |> ignore
-            sb.AppendLine("""let imageDefaults : ImageOptions =""") |> ignore
-            sb.AppendLine("""    { RootDir = output_dir""") |> ignore
-            sb.AppendLine("""      SourceDir = source_dir""") |> ignore
-            sb.AppendLine("      OutputDir = \"\"") |> ignore
-            sb.AppendLine("""      Quality = 80""") |> ignore
-            sb.AppendLine("""      MaxWidth = 1920""") |> ignore
-            sb.AppendLine("""      Variants = []""") |> ignore
-            sb.AppendLine("""      Format = ImageOutputFormat.WebP""") |> ignore
-            sb.AppendLine("      BaseUrl = \"\"") |> ignore
-            sb.AppendLine("""      Extensions = [ ".jpg"; ".jpeg"; ".png"; ".webp" ]""") |> ignore
-            sb.AppendLine("""      ReplaceSource = true }""") |> ignore
+            sb.AppendLine("""let md (markdownText: string) : string = Markdown.toHtml markdownText""") |> ignore
+            sb.AppendLine("""let imageDefaults : ImageOptions = ImageProcessor.defaults output_dir source_dir""") |> ignore
             sb.AppendLine("""let processImages (options: ImageOptions) : ImageReport =""") |> ignore
             sb.AppendLine("""    let report = ImageProcessor.processImages options""") |> ignore
             sb.AppendLine("    consoleLog (sprintf \"images: %d processed, %d variants, %d skipped, %d failed (%d KB -> %d KB)\"") |> ignore
@@ -285,20 +206,7 @@ module FinalizeScript =
         else
             sb.AppendLine("// Output-shaping and conversion helpers (formatHtml, minifyHtml, formatCss,") |> ignore
             sb.AppendLine("// minifyCss, formatJs, minifyJs, md, processImages) are unavailable: the") |> ignore
-            sb.AppendLine("// engine assemblies could not be located next to this build.") |> ignore
-
-        // Rewrite every file of one extension under the output directory.
-        // Files whose transformed text is unchanged are left untouched, so a
-        // no-op transform never rewrites timestamps.
-        sb.AppendLine("""let rewriteFiles (extension: string) (transform: string -> string) : unit =""") |> ignore
-        sb.AppendLine("""    let outRoot = Path.GetFullPath output_dir""") |> ignore
-        sb.AppendLine("""    let ext = if extension.StartsWith "." then extension else "." + extension""") |> ignore
-        sb.AppendLine("""    if Directory.Exists outRoot then""") |> ignore
-        sb.AppendLine("""        for file in Directory.EnumerateFiles(outRoot, "*", SearchOption.AllDirectories) do""") |> ignore
-        sb.AppendLine("""            if Path.GetExtension(file).Equals(ext, StringComparison.OrdinalIgnoreCase) then""") |> ignore
-        sb.AppendLine("""                let text = File.ReadAllText file""") |> ignore
-        sb.AppendLine("""                let updated = transform text""") |> ignore
-        sb.AppendLine("""                if updated <> text then File.WriteAllText(file, updated, UTF8Encoding(false))""") |> ignore
+            sb.AppendLine("// Zest.Pipeline assembly could not be located next to this build.") |> ignore
         sb.AppendLine() |> ignore
 
         // ── Error policy ──────────────────────────────────────

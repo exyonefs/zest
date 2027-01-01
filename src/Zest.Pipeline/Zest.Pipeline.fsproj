@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>Zest.Pipeline</AssemblyName>
+    <RootNamespace>Zest.Pipeline</RootNamespace>
+
+    <!-- Internal shared library referenced by Zest.Compiler. It is not a
+         NuGet product: the host owns scripts, site layout and release policy,
+         while this project holds only reusable operations and stage order. -->
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Pipeline/Pipeline.fs" />
+    <Compile Include="Formatting/Formatting.fs" />
+    <Compile Include="Conversion/Markdown.fs" />
+    <Compile Include="Media/ImageProcessor.fs" />
+    <Compile Include="Runtime/Data.fs" />
+    <Compile Include="Runtime/Files.fs" />
+    <Compile Include="Runtime/Processes.fs" />
+    <Compile Include="Runtime/Logging.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.4.1" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12">
+      <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>

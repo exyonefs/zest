@@ -11,6 +11,7 @@ open Zest.Compiler.Execution
 open Zest.Compiler.Build
 open Zest.Compiler.Rendering
 open Zest.Compiler.Templating
+open Zest.Pipeline
 open SitePaths
 open IncrementalCache
 open GlobalData

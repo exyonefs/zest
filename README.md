@@ -65,6 +65,8 @@
 
 - **Zeta templates** — `.zeta` files (and Nunjucks-compatible `.njk` files), rendered by the standalone [Zest.Zeta](src/Zest.Zeta) package, support variables, filters, `{% if %}` / `{% for %}`, template inheritance with `{% extends %}` / `{% block %}`, `{% include %}`, and macros. Zest injects the host context (`site`, `page`, `pages`, `tags`, `collections`) when it renders a page.
 
+- **Zest.Pipeline** — the internal shared library used by Zest. It defines ordered processing stages and reusable HTML/CSS/JS formatting, Markdown rendering, image processing, and file, data and process operations. `_finalize.fsx` and `_prebuild.fsx` bind these helpers to the site's roots; the library itself ships with Zest and is not published separately.
+
 - **`_prebuild.fsx`** — An optional pre-build script (run before each build) for injecting dynamic data, loading JSON/TOML, and reading environment variables.
 
 - **`_finalize.fsx`** — An optional post-build script (run after the site is written) for link checks, search indexes, build reports, output shaping (HTML/CSS/JS pretty-printing and minification), and the image pipeline. It also exposes the Markdown engine (`md`) and the image processor (`processImages`) as a single conversion entry point, and may only write inside `_site/`. `_postbuild.fsx` is an equivalent name; if both files exist, Zest warns and skips the post-build stage.
@@ -383,17 +385,19 @@ Anything not listed — `[[taxonomies]]`, `[menu.*]`, `[[defaults]]`,
 | **Zest.Djot**     | F#       | Djot parser, AST, HTML and AST renderers, and the markup adapter contract. Standalone NuGet package. |
 | **Zest.Zess**     | F#       | The Zess CSS compiler: syntax, parsing, evaluation, CSS emission, caching and bundle helper. Standalone NuGet package. |
 | **Zest.Zeta**     | F#       | The Zeta template engine: tokenizer, expression compiler, evaluator, renderer and public engine API. Standalone NuGet package. |
+| **Zest.Pipeline** | F#       | Internal shared library: composable stages plus formatting, conversion, image, file, data and process operations. Not published separately. |
 
 `Zest.Djot`, `Zest.Zess` and `Zest.Zeta` are published independently and have
-no dependency on Zest; `Zest.Compiler` depends on them, never the other way
-around. Zest-specific conventions (layout chains, include search directories,
-site context, `_site` output) live in `Zest.Compiler`, not in those packages.
+no dependency on Zest; `Zest.Compiler` depends on them and on the internal
+`Zest.Pipeline` library, never the other way around. Zest-specific conventions
+(layout chains, include search directories, site context, `_site` output)
+live in `Zest.Compiler`, not in those packages.
 
 ### Repository Layout
 
 | Path               | Purpose                                                                 |
 |--------------------|-------------------------------------------------------------------------|
-| `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#), plus the standalone library packages `Zest.Djot`, `Zest.Zess` and `Zest.Zeta`. |
+| `src/`             | The projects that ship in the `zest` tool: `Zest.Cli` (C#), `Zest.Compiler` (F#), `Zest.Markup` (F#), the internal shared `Zest.Pipeline`, plus the standalone NuGet packages `Zest.Djot`, `Zest.Zess` and `Zest.Zeta`. |
 | `.config/`    | Configuration and versions: `meta.toml` (CLI identity and branding), `help.toml` (all help copy) and `packages.toml` (every version: CLI, Djot, Zess, Zeta). The TOML files are embedded into the tool as manifest resources. |
 | `.claude/`         | Claude Code settings and permissions. The engineering contract itself lives in `CLAUDE.md` at the root. |
 | `.devcontainer/`   | Reproducible development container: `devcontainer.json` plus a .NET SDK `Dockerfile`. |
@@ -406,7 +410,7 @@ directory name is also the namespace (last segment included). `Zest.Markup`
 keeps a single flat namespace — its subdirectories only organise files, because
 its module names are the public DSL surface page authors write against. The
 library packages use a responsibility-based layout and their own root
-namespaces (`Zest.Djot`, `Zest.Zess`, `Zest.Zeta`); their file lists follow
+namespaces (`Zest.Djot`, `Zest.Zess`, `Zest.Zeta`, and the internal `Zest.Pipeline`); their file lists follow
 dependency order, which is why directories are interleaved in the project file.
 
 ```

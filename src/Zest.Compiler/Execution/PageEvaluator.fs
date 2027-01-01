@@ -9,6 +9,7 @@ open Zest.Compiler.Build
 open Zest.Compiler.Rendering
 open Zest.Compiler.Templating
 open Zest.Zeta
+open Zest.Pipeline
 
 /// Evaluates .zest.fsx / .md files into Page records.
 /// Optimized with content caching, static Regex, and filter/page-data caching.

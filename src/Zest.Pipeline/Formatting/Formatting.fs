@@ -1,4 +1,4 @@
-namespace Zest.Compiler.Rendering
+namespace Zest.Pipeline
 open System
 open System.Text
 open System.Text.RegularExpressions
