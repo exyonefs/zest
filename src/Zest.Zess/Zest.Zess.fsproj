@@ -28,6 +28,11 @@
   <!-- F# compiles top-down. Files are grouped by responsibility; the list
        follows dependency order, so it intentionally interleaves directories. -->
   <ItemGroup>
+    <!-- Contracts and runtime infrastructure -->
+    <Compile Include="Model/ZessTypes.fs" />
+    <Compile Include="Runtime/ZessGlob.fs" />
+    <Compile Include="Runtime/ZessArtifactStore.fs" />
+
     <!-- Syntax: AST and shared scanning/expression primitives -->
     <Compile Include="Syntax/Ast.fs" />
     <Compile Include="Parsing/CoreParser.fs" />
@@ -48,13 +53,15 @@
     <Compile Include="Evaluation/UseResolver.fs" />
     <Compile Include="Evaluation/UseModules.fs" />
 
-    <!-- Output and runtime -->
+    <!-- Runtime cache, output and bundling evaluation -->
     <Compile Include="Runtime/CompilationCache.fs" />
     <Compile Include="Rendering/CssWriter.fs" />
+    <Compile Include="Parsing/DirectiveScanner.fs" />
+    <Compile Include="Evaluation/BundleCompiler.fs" />
 
-    <!-- Public API -->
-    <Compile Include="Zess.fs" />
-    <Compile Include="Bundle.fs" />
+    <!-- Public build engine and legacy facade -->
+    <!-- Engine orchestration plus the public compile/build facade. -->
+    <Compile Include="Engine.fs" />
   </ItemGroup>
 
   <ItemGroup>

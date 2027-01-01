@@ -25,6 +25,7 @@
     <Compile Include="ColorPipelineTests.fs" />
     <Compile Include="ZessLanguageTests.fs" />
     <Compile Include="BundleTests.fs" />
+    <Compile Include="CompilerTests.fs" />
   </ItemGroup>
 
 </Project>

@@ -418,7 +418,7 @@ src/Zest.Cli/            C#   Program, Cli/, Command/, Config/, Runtime/, Starte
 src/Zest.Compiler/       F#   Primitives/ Model/ Templating/ Build/ Rendering/ Execution/ Media/
 src/Zest.Markup/         F#   Dsl/ Primitives/ Component/ Query/ Metadata/
 src/Zest.Djot/           F#   Primitives/ Model/ Parsing/ Rendering/ Adapter/
-src/Zest.Zess/           F#   Syntax/ Parsing/ Evaluation/ Rendering/ Runtime/ Bundle.fs
+src/Zest.Zess/           F#   Model/ Runtime/ Syntax/ Parsing/ Evaluation/ Rendering/ Engine.fs
 src/Zest.Zeta/           F#   Model/ Runtime/ Syntax/ Parsing/ Evaluation/ Rendering/ Engine.fs
 ```
 
@@ -434,11 +434,13 @@ src/Zest.Zeta/           F#   Model/ Runtime/ Syntax/ Parsing/ Evaluation/ Rende
 | `Zest.Djot/Parsing`        | The djot block/inline parsers and AST construction.                  |
 | `Zest.Djot/Rendering`      | HTML output and the pretty AST printer.                              |
 | `Zest.Djot/Adapter`        | `IMarkupRenderer` / `MarkupFormat` — the contract a host uses to plug Djot in. |
+| `Zest.Zess/Model`          | Public build options, diagnostics, results and asset contracts.      |
+| `Zest.Zess/Runtime`        | Path globbing, content-addressed artifact storage and file caches.   |
 | `Zest.Zess/Syntax`         | The Zess AST (`ZessNode`, `Declaration`, `SourcePos`).               |
-| `Zest.Zess/Parsing`        | Shared scanning, brace/indent parsers and the mode-detecting entry point. |
-| `Zest.Zess/Evaluation`     | Value resolution, colours, math, built-in functions and `@use` modules. |
+| `Zest.Zess/Parsing`        | Shared scanning, block parsers and top-level directive scanning.     |
+| `Zest.Zess/Evaluation`     | Values, colours, math, built-ins, module interfaces and bundle evaluation. |
 | `Zest.Zess/Rendering`      | The CSS writer and source-map builder.                               |
-| `Zest.Zess/Runtime`        | The mtime + SHA-256 compilation cache with dependency tracking.      |
+| `Zest.Zess/Engine.fs`      | Build orchestration and the public `ZessBuilder` / `Zess` entry points. |
 | `Zest.Zeta/Model`          | Public `ZetaError` and `ZetaFilter` contracts.                       |
 | `Zest.Zeta/Runtime`        | Include/extends path resolution.                                     |
 | `Zest.Zeta/Syntax`         | Tokens and token ranges (internal representation).                   |

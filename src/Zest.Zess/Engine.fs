@@ -1,19 +1,107 @@
 namespace Zest.Zess
+
 open System
 open System.Collections.Concurrent
 open System.Collections.Generic
+open System.Diagnostics
 open System.IO
 open System.Text
 open System.Text.RegularExpressions
+open System.Threading
+open System.Threading.Tasks
 
-// ============================================================
-// Zess — public compiler facade
-// ============================================================
-// The single entry point to the Zess compiler: source text or a file in,
-// CSS (optionally with a source map) out. Internally the pipeline is
-// Parser → Evaluator → CssWriter, with @use module resolution and a
-// content-addressed cache.
-// ============================================================
+/// Reusable, thread-safe Zess 2 build session. Source reads and graph discovery
+/// are per-build; parsed interfaces and compiled fragments are content-addressed
+/// and can be shared by concurrent builds and across processes via the optional
+/// cache directory.
+type ZessBuilder(options: ZessBuildOptions) =
+
+    let session = {
+        Fragments = ConcurrentDictionary<string, Lazy<System.Threading.Tasks.Task<CompileOutcome>>>(StringComparer.Ordinal)
+        Interfaces = ConcurrentDictionary<string, Lazy<InterfaceData>>(StringComparer.Ordinal)
+    }
+
+    /// Compile one or more entry files into in-memory CSS outputs.
+    member _.Build(entries: seq<string>) : ZessBuildResult =
+        BundleCompiler.build options session entries
+
+    /// Compile a single entry.
+    member this.BuildFile(entry: string) : ZessBuildResult =
+        this.Build([ entry ])
+
+    /// Compile entries and atomically write successful outputs below
+    /// outputDirectory. Files for failed entries are neither created nor
+    /// replaced, so a failed watch rebuild leaves the previous good CSS intact.
+    member this.BuildTo(entries: seq<string>, outputDirectory: string) : ZessBuildResult =
+        let result = this.Build entries
+        let outRoot = Path.GetFullPath outputDirectory
+        let written = ResizeArray<ZessBuildOutput>()
+        let errors = ResizeArray<ZessDiagnostic>()
+        let mutable bytes = 0L
+        let rootWithSep = outRoot.TrimEnd(Path.DirectorySeparatorChar) + string Path.DirectorySeparatorChar
+        let inside (target: string) =
+            target = outRoot || target.StartsWith(rootWithSep, StringComparison.Ordinal)
+        let copyAsset (source: string) (relative: string) =
+            let target = Path.GetFullPath(Path.Combine(outRoot, relative))
+            if not (inside target) then Error "asset output path escapes the output directory"
+            elif not (File.Exists source) then Error(sprintf "asset source disappeared: %s" source)
+            else
+                try
+                    let dir = Path.GetDirectoryName target
+                    if not (String.IsNullOrEmpty dir) then Directory.CreateDirectory(dir) |> ignore
+                    let data = File.ReadAllBytes source
+                    let temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp"
+                    File.WriteAllBytes(temp, data)
+                    File.Move(temp, target, true)
+                    Ok(int64 data.Length)
+                with ex -> Error ex.Message
+        let copied = System.Collections.Generic.HashSet<string>(StringComparer.Ordinal)
+        for output in result.Outputs do
+            let target = Path.GetFullPath(Path.Combine(outRoot, output.LogicalPath))
+            if not (inside target) then
+                errors.Add {
+                    Code = "ZES9101"
+                    Message = sprintf "output path '%s' escapes the output directory" output.LogicalPath
+                    File = output.EntryPath; Line = 1; Column = 1; Severity = Failure
+                }
+            else
+                let mutable assetsOk = true
+                for asset in output.Assets do
+                    let assetTarget = Path.GetFullPath(Path.Combine(outRoot, asset.OutputRelative))
+                    if copied.Add assetTarget then
+                        match copyAsset asset.SourcePath asset.OutputRelative with
+                        | Ok n -> bytes <- bytes + n
+                        | Error message ->
+                            assetsOk <- false
+                            errors.Add {
+                                Code = "ZES9102"
+                                Message = message
+                                File = asset.SourcePath; Line = 1; Column = 1; Severity = Failure
+                            }
+                if assetsOk then
+                    try
+                        let dir = Path.GetDirectoryName target
+                        if not (String.IsNullOrEmpty dir) then Directory.CreateDirectory(dir) |> ignore
+                        let temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp"
+                        File.WriteAllText(temp, output.Css, UTF8Encoding(false))
+                        File.Move(temp, target, true)
+                        bytes <- bytes + int64 (Encoding.UTF8.GetByteCount output.Css)
+                        written.Add output
+                    with ex ->
+                        errors.Add {
+                            Code = "ZES9100"
+                            Message = sprintf "cannot write '%s': %s" target ex.Message
+                            File = output.EntryPath; Line = 1; Column = 1; Severity = Failure
+                        }
+        let allDiags = result.Diagnostics @ List.ofSeq errors
+        let success = result.Success && errors.Count = 0
+        {
+            result with
+                Success = success
+                Outputs = List.ofSeq written
+                Diagnostics = allDiags
+                Stats = { result.Stats with WrittenBytes = bytes }
+        }
 
 module Zess =
 
@@ -253,3 +341,40 @@ module Zess =
         if not (String.IsNullOrEmpty dir) then Directory.CreateDirectory(dir) |> ignore
         File.WriteAllText(dst, css, Encoding.UTF8)
         css
+
+module Bundle =
+
+    /// Compile every `.zess` file under `sourceRoot` into `outputRoot`,
+    /// preserving the relative directory structure and replacing `.zess`
+    /// with `.css`. Partial stylesheets (`_name.zess`) are skipped because
+    /// they only exist to be inlined by `@use`.
+    ///
+    /// The compilation cache is loaded from `outputRoot/.zess-cache.log`
+    /// before and persisted after the run, so unchanged files are not
+    /// recompiled across process restarts. A file that fails to compile is
+    /// reported to stderr and does not abort the rest of the batch.
+    ///
+    /// Returns the number of stylesheets compiled.
+    let compileDirectory (sourceRoot: string) (outputRoot: string) : int =
+        if not (Directory.Exists sourceRoot) then 0
+        else
+            let files =
+                Directory.GetFiles(sourceRoot, "*.zess", SearchOption.AllDirectories)
+                |> Array.filter (fun file ->
+                    not (Path.GetFileName(file).StartsWith("_", StringComparison.Ordinal)))
+            if files.Length = 0 then 0
+            else
+                Directory.CreateDirectory(outputRoot) |> ignore
+                let cacheFile = Path.Combine(outputRoot, ".zess-cache.log")
+                CompilationCache.load cacheFile
+                let mutable count = 0
+                Parallel.ForEach(files, fun file ->
+                    try
+                        let relative = Path.GetRelativePath(sourceRoot, file)
+                        let target = Path.Combine(outputRoot, Path.ChangeExtension(relative, ".css"))
+                        Zess.processFileTo file target |> ignore
+                        Interlocked.Increment(&count) |> ignore
+                    with ex ->
+                        eprintfn "[Zess ERROR] '%s': %s" file ex.Message) |> ignore
+                CompilationCache.save cacheFile
+                count

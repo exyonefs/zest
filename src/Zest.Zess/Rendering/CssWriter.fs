@@ -73,31 +73,6 @@ module CssWriter =
                 @ [(prop, value)]
             | _ -> [(prop, value)]
 
-    // ── CSS minifier ────────────────────────────────────────
-
-    module Minifier =
-        // Module-level compiled patterns: static Regex.Replace(string, string)
-        // overloads recompile the pattern on every call, which dominates
-        // minification time on large stylesheets.
-        let private whitespaceRe   = Regex(@"\s+", RegexOptions.Compiled)
-        let private punctuationRe  = Regex(@"\s*([{}:;,])\s*", RegexOptions.Compiled)
-        let private trailingSemiRe = Regex(@";}", RegexOptions.Compiled)
-
-        // Curried helper sidesteps the overloaded-member ambiguity of
-        // Regex.Replace when used in a pipeline.
-        let private replaceAll (pattern: Regex) (replacement: string) (input: string) =
-            pattern.Replace(input, replacement)
-
-        let minify (css: string) : string =
-            replaceAll CoreParser.blockCommentRe "" css
-            // Collapse whitespace
-            |> replaceAll whitespaceRe " "
-            // Remove spaces around braces, colons, semicolons
-            |> replaceAll punctuationRe "$1"
-            // Remove trailing semicolons before }
-            |> replaceAll trailingSemiRe "}"
-            |> fun s -> s.Trim()
-
     // ── Main compiler ────────────────────────────────────────
 
     // ── Utility class registry (for @apply) ─────────────────
@@ -375,7 +350,6 @@ module CssWriter =
     /// Uncached implementation of `compile` — see `compile` for the cache-aware entry point.
     let private compileCore (nodes: ZessNode list) (vars: IDictionary<string, string>) : string =
         let sb = StringBuilder()
-        let minify = ref false
 
         // First pass: collect all mixins
         let mixins = Dictionary<string, (string * string option) list * ZessNode list>()
@@ -405,8 +379,7 @@ module CssWriter =
 
                 | Variable(_, _, _, _) | Mixin _ -> ()
 
-                | Option(key, value, _) ->
-                    if key = "minify" && value = "true" then minify := true
+                | Option(_, _, _) -> ()
 
                 | Warn(msg, _) ->
                     eprintfn "[Zess WARN] %s" msg
@@ -596,16 +569,12 @@ module CssWriter =
                         emitNodes otherNodes fullSel
 
         emitNodes nodes ""
-        let result = sb.ToString().Trim()
-        if !minify then Minifier.minify result else result
+        sb.ToString().Trim()
 
-    /// Compiles a list of Zess AST nodes into CSS output string.
+    /// Compiles a list of Zess AST nodes into expanded CSS output.
     /// Handles mixin expansion, variable resolution, control flow directives,
-    /// responsive breakpoints, and applies vendor prefixes as needed.
-    /// Supports minification via @option minify: true directive.
-    /// Uses the dual-layer compilation cache (AST structure × variable hash)
-    /// to avoid re-compiling identical inputs; either dimension changing
-    /// produces a new key and invalidates the previous entry naturally.
+    /// responsive breakpoints, and vendor prefixes. Compression is deliberately
+    /// outside Zess and belongs to Zest.Pipeline after CSS generation.
     let compile (nodes: ZessNode list) (vars: IDictionary<string, string>) : string =
         match CompileCache.tryGet nodes vars with
         | Some cached -> cached
@@ -613,6 +582,12 @@ module CssWriter =
             let result = compileCore nodes vars
             CompileCache.storeResult nodes vars result
             result
+
+    /// Compile without consulting the process-wide result cache. The v2 build
+    /// pipeline owns content-addressed caching, so using this entry point avoids
+    /// hashing the whole AST twice and keeps independent builds off one table.
+    let compileUncached (nodes: ZessNode list) (vars: IDictionary<string, string>) : string =
+        compileCore nodes vars
 
     /// Line-level source map generation. Emitted rule selectors are mapped to
     /// their AST source positions; declarations inherit their rule's line.
@@ -677,8 +652,9 @@ module CssWriter =
             sprintf "{\"version\":3,\"file\":\"%s\",\"sources\":[\"%s\"],\"names\":[],\"mappings\":\"%s\"}"
                 (escapeJson sourceName) (escapeJson sourceName) (sb.ToString())
 
-    /// Compile and return (css, sourceMapJson). The cached `compile` remains
-    /// the hot path for callers that do not need mappings.
+    /// Compile and return (css, sourceMapJson). Compression is not part of
+    /// this path; callers that need minified CSS pass the emitted CSS to
+    /// Zest.Pipeline's formatting API.
     let compileWithMap (sourceName: string) (nodes: ZessNode list)
                        (vars: IDictionary<string, string>) : string * string =
         let css = compile nodes vars
