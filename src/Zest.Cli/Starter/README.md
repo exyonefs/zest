@@ -52,9 +52,10 @@ content/  →  _layouts/  →  _includes/
     └── posts/                # one Markdown or Djot file per post
 ```
 
-`_config.toml`, `_prebuild.fsx` and `_finalize.fsx` are the only three special
-files Zest recognises, and all live at the project root. Everything else is
-convention: delete `_config.toml` and the site still builds.
+`_config.toml`, `_prebuild.fsx`, `_finalize.fsx` and `_postbuild.fsx` are the
+special files Zest recognises, and all live at the project root. The two
+post-build names are equivalent; if both exist, Zest warns and skips that stage.
+Everything else is convention: delete `_config.toml` and the site still builds.
 
 `index.zest.fsx` and `archive.zest.fsx` stay in F# because they compute
 (pagination windows, grouping by year); the template layer is Zeta, so the

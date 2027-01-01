@@ -19,6 +19,10 @@ usage = "serve [options]"
 desc  = "Build and start the dev server with live reload"
 
 [[command]]
+usage = "start [options]"
+desc  = "Alias for serve"
+
+[[command]]
 usage = "preview [options]"
 desc  = "Serve _site/ without rebuilding"
 
@@ -80,7 +84,7 @@ options = [
   "--no-incremental  Rebuild every page, ignoring the incremental cache",
   "--verbose, -v     Enable Debug-level logging",
   "--quiet, -q       Suppress Info-level logs",
-  "Hooks             _prebuild.fsx runs before the build, _finalize.fsx after it"
+  "Hooks             _prebuild.fsx runs before the build; _finalize.fsx or _postbuild.fsx after it"
 ]
 
 [serve]
@@ -93,7 +97,7 @@ options = [
   "--dir             Enable directory listing",
   "--verbose, -v     Show detailed FSI output",
   "--quiet, -q       Suppress Info-level logs",
-  "Hooks             _prebuild.fsx and _finalize.fsx run on every rebuild"
+  "Hooks             _prebuild.fsx and the post-build script run on every rebuild"
 ]
 
 [preview]

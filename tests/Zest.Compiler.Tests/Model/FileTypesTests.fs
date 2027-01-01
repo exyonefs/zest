@@ -67,14 +67,15 @@ module FileTypesTests =
     [<InlineData("content/_config.toml", true)>]
     [<InlineData("_prebuild.fsx", true)>]
     [<InlineData("_finalize.fsx", true)>]
+    [<InlineData("_postbuild.fsx", true)>]
     [<InlineData("config.toml", false)>]
     [<InlineData("_other.fsx", false)>]
-    let IsReservedFile_ExactlyThreeNames (path: string) (expected: bool) =
+    let IsReservedFile_RecognisesSpecialNames (path: string) (expected: bool) =
         Assert.Equal(expected, FileTypes.isReservedFile path)
 
     [<Fact>]
-    let ReservedFileNames_HasExactlyThreeEntries () =
-        Assert.Equal(3, FileTypes.ReservedFileNames.Count)
+    let ReservedFileNames_HasFourEntries () =
+        Assert.Equal(4, FileTypes.ReservedFileNames.Count)
 
     [<Fact>]
     let NullPaths_DoNotThrow () =

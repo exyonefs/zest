@@ -30,7 +30,7 @@ public static class Program
             {
                 "build" => BuildCommand.Execute(args),
                 "zess" => ZessCommand.Execute(args),
-                "serve" or "dev" => ServeCommand.Execute(args),
+                "dev" or "serve" or "start" => ServeCommand.Execute(args),
                 "preview" => ServeCommand.ExecutePreview(args),
                 "init" => InitCommand.Execute(args),
                 "clean" => CleanCommand.Execute(args),

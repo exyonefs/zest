@@ -189,16 +189,21 @@ module FileTypes =
     [<Literal>]
     let FinalizeScriptFileName = "_finalize.fsx"
 
-    /// The only three special files Zest recognises. All live at the project
-    /// root, are read directly by the CLI/build engine, and must never be
-    /// discovered, evaluated, or routed as pages.
+    /// Compatibility spelling for the post-build script. Identical to
+    /// `_finalize.fsx`; providing both is a warning and suppresses the stage.
+    [<Literal>]
+    let PostbuildScriptFileName = "_postbuild.fsx"
+
+    /// Every special file Zest recognises. All live at the project root, are
+    /// read directly by the CLI/build engine, and must never be discovered,
+    /// evaluated, or routed as pages.
     ///
-    ///   `_config.toml`   — declarative site configuration
-    ///   `_prebuild.fsx`  — dynamic pre-build script (global data, hooks)
-    ///   `_finalize.fsx`  — dynamic post-build script (validate, index)
-    ///
-    /// There is no other reserved name and no compatibility alias.
-    let ReservedFileNames = set [ ConfigFileName; PrebuildScriptFileName; FinalizeScriptFileName ]
+    ///   `_config.toml`    — declarative site configuration
+    ///   `_prebuild.fsx`   — dynamic pre-build script (global data, hooks)
+    ///   `_finalize.fsx`   — dynamic post-build script (validate, index)
+    ///   `_postbuild.fsx`  — compatibility alias for `_finalize.fsx`
+    let ReservedFileNames =
+        set [ ConfigFileName; PrebuildScriptFileName; FinalizeScriptFileName; PostbuildScriptFileName ]
 
     /// <summary>True when the file is a Zest Page (<c>*.zest.fsx</c>).</summary>
     /// <remarks>

@@ -67,7 +67,7 @@
 
 - **`_prebuild.fsx`** — An optional pre-build script (run before each build) for injecting dynamic data, loading JSON/TOML, and reading environment variables.
 
-- **`_finalize.fsx`** — An optional post-build script (run after the site is written) for link checks, search indexes, build reports, output shaping (HTML/CSS/JS pretty-printing and minification), and the image pipeline. It also exposes the Markdown engine (`md`) and the image processor (`processImages`) as a single conversion entry point, and may only write inside `_site/`.
+- **`_finalize.fsx`** — An optional post-build script (run after the site is written) for link checks, search indexes, build reports, output shaping (HTML/CSS/JS pretty-printing and minification), and the image pipeline. It also exposes the Markdown engine (`md`) and the image processor (`processImages`) as a single conversion entry point, and may only write inside `_site/`. `_postbuild.fsx` is an equivalent name; if both files exist, Zest warns and skips the post-build stage.
 
 - **TOML configuration** — Zero-config defaults; customize via `_config.toml` and `_data/*.toml`. No YAML.
 
@@ -307,7 +307,7 @@ References may omit the extension entirely: `{% include "head" %}` and
 .
 ├── _config.toml           # optional: site metadata and build options
 ├── _prebuild.fsx          # optional: pre-build script (global data, hooks)
-├── _finalize.fsx          # optional: post-build script (validate, index)
+├── _finalize.fsx          # optional: post-build script (alias: _postbuild.fsx)
 ├── _themes/               # optional: installed data-only themes
 ├── _layouts/              # layouts: .html (Zeta) or .zest.fsx (F# DSL)
 ├── _includes/             # partials pulled in with {{ include }}
@@ -367,6 +367,7 @@ Anything not listed — `[[taxonomies]]`, `[menu.*]`, `[[defaults]]`,
 | `zest init --empty` | Scaffold the directory layout only.               |
 | `zest build`        | Build the site into `_site/`.                     |
 | `zest serve`        | Build and start a dev server with live reload.    |
+| `zest start`        | Alias for `zest serve`.                           |
 | `zest preview`      | Serve the built site without rebuilding.          |
 | `zest clean`        | Remove build output.                              |
 
@@ -472,10 +473,11 @@ Zest distinguishes two kinds of F# script. Only one of them becomes a page.
 or given a URL. Use them for whatever a page does not need — data generation,
 deployment helpers, scratch work. Keeping them next to pages is fine.
 
-`_config.toml`, `_prebuild.fsx` and `_finalize.fsx` are the only three special
+`_config.toml`, `_prebuild.fsx`, `_finalize.fsx` and `_postbuild.fsx` are the special
 files Zest recognises. All live at the project root and are matched by exact
-name — no recursive scan, no other script name, no compatibility alias.
-Everything else is convention, never configuration.
+name. `_finalize.fsx` and `_postbuild.fsx` are equivalent post-build scripts;
+if both exist, Zest reports a warning and skips that stage. Everything else is
+convention, never configuration.
 
 ### `.zest.fsx` Routing
 
@@ -598,7 +600,7 @@ project root under exactly the name shown, and neither is routed or published.
 defaults → _config.toml → _prebuild.fsx → render + write _site/ → _finalize.fsx
 ```
 
-The three files have one job each, and the split is enforced by what each one
+These entries have one job each, and the split is enforced by what each one
 can actually see:
 
 | File            | Runs                    | Responsibility                                              | Cannot                                 |

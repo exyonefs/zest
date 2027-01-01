@@ -67,7 +67,8 @@ module BuildRunner =
             PageEvaluator.resetZetaCache()
 
             let root        = Directory.GetCurrentDirectory()
-            let hasFinalizer = File.Exists(Path.Combine(root, "_finalize.fsx"))
+            FinalizeScript.warnIfConflicting root
+            let hasFinalizer = FinalizeScript.hasRunnableScript root
             let contentDir  = resolveContentDir root config
             let outputDir   = resolvePath root config.OutputDir
             let layoutsDir  = resolveSiteDir root SiteDirectories.Layouts

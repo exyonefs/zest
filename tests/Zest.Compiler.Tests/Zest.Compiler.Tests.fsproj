@@ -44,6 +44,7 @@
     <Compile Include="Build\ArchiveSupportTests.fs" />
     <Compile Include="Build\LayoutLayersTests.fs" />
     <Compile Include="Build\PageCacheInputTests.fs" />
+    <Compile Include="Execution\FinalizeScriptTests.fs" />
     <Compile Include="Execution\PageEvaluatorTests.fs" />
     <Compile Include="Execution\FsiRunnerTests.fs" />
     <Compile Include="Execution\ScriptHostTests.fs" />

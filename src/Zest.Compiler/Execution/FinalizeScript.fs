@@ -9,9 +9,9 @@ open System.Text
 // ============================================================
 // FinalizeScript — evaluates _finalize.fsx at the project root after build
 // ============================================================
-// _finalize.fsx is the one and only post-build script, and it lives at the
-// project root; it is never discovered recursively, never routed and never
-// published. It runs once the site has been fully written to the output
+// _finalize.fsx is the post-build script; _postbuild.fsx is an equivalent
+// spelling. Either lives at the project root, is never discovered recursively,
+// never routed and never published. The stage runs once the site has been fully written to the output
 // directory, and its responsibility is the finished output — nothing else:
 //
 //   inspect   — link checks, "did the build produce what it should"
@@ -75,10 +75,31 @@ type FinalizeResult = {
 
 module FinalizeScript =
 
-    /// Find `_finalize.fsx` in the project root. Exact name, root only.
+    /// Resolve the one post-build script. Both names are first-class
+    /// spellings; when both exist neither is selected and the caller skips the
+    /// stage after reporting the conflict.
     let private findFinalizeScript (rootDir: string) : string option =
-        let path = Path.Combine(rootDir, FileTypes.FinalizeScriptFileName)
-        if File.Exists path then Some path else None
+        let primary = Path.Combine(rootDir, FileTypes.FinalizeScriptFileName)
+        let alias = Path.Combine(rootDir, FileTypes.PostbuildScriptFileName)
+        match File.Exists primary, File.Exists alias with
+        | true, false -> Some primary
+        | false, true -> Some alias
+        | _ -> None
+
+    /// True when exactly one post-build script exists. Used before the cache
+    /// and output phases decide how to prepare the build tree.
+    let hasRunnableScript (rootDir: string) : bool =
+        let primary = File.Exists(Path.Combine(rootDir, FileTypes.FinalizeScriptFileName))
+        let alias = File.Exists(Path.Combine(rootDir, FileTypes.PostbuildScriptFileName))
+        primary <> alias
+
+    /// Report the ambiguous pair once at the start of a build. The warning is
+    /// not an error: the rest of the site still builds, only the post-build
+    /// stage is skipped.
+    let warnIfConflicting (rootDir: string) : unit =
+        if File.Exists(Path.Combine(rootDir, FileTypes.FinalizeScriptFileName))
+           && File.Exists(Path.Combine(rootDir, FileTypes.PostbuildScriptFileName)) then
+            eprintfn "[Zest] WARN: Both _finalize.fsx and _postbuild.fsx exist. Keep only one; skipping the post-build script."
 
     /// The host reads this flag file after the script exits. `setFailOnError`
     /// writes it immediately rather than at the end, so the flag still counts
@@ -215,7 +236,7 @@ module FinalizeScript =
         sb.AppendLine("""    let full = if Path.IsPathRooted path then Path.GetFullPath path else Path.GetFullPath(Path.Combine(outRoot, path))""") |> ignore
         sb.AppendLine("""    let prefix = outRoot.TrimEnd(Path.DirectorySeparatorChar) + string Path.DirectorySeparatorChar""") |> ignore
         sb.AppendLine("""    if not (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) then""") |> ignore
-        sb.AppendLine("""        failwithf "_finalize.fsx may only write inside the output directory (%s); refused: %s" outRoot full""") |> ignore
+        sb.AppendLine("""        failwithf "The post-build script may only write inside the output directory (%s); refused: %s" outRoot full""") |> ignore
         sb.AppendLine("""    let dir = Path.GetDirectoryName full""") |> ignore
         sb.AppendLine("""    if not (String.IsNullOrEmpty dir) then Directory.CreateDirectory dir |> ignore""") |> ignore
         sb.AppendLine("""    File.WriteAllText(full, content, UTF8Encoding(false))""") |> ignore
@@ -287,8 +308,9 @@ module FinalizeScript =
         sb.AppendLine("    File.WriteAllText(__failFlagPath, if value then \"true\" else \"false\")") |> ignore
         sb.ToString()
 
-    /// Run `_finalize.fsx` (if present) after the site has been written.
-    /// The script is optional: a missing file is a silent no-op.
+    /// Run `_finalize.fsx` or `_postbuild.fsx` (if exactly one is present)
+    /// after the site has been written. A missing file is a no-op; both files
+    /// is also a no-op after BuildRunner has reported the conflict.
     let run
         (rootDir: string)
         (outputDir: string)
@@ -297,11 +319,11 @@ module FinalizeScript =
         (build: FinalizeBuildInfo)
         : FinalizeResult =
 
-        let label = FileTypes.FinalizeScriptFileName
         match findFinalizeScript rootDir with
         | None -> { HasErrors = false; Errors = []; FailOnError = true }
         | Some scriptPath ->
-            eprintfn "[Zest] Running _finalize.fsx..."
+            let label = Path.GetFileName scriptPath
+            eprintfn "[Zest] Running %s..." label
             let failFlagFile = ScriptHost.tempMarkerPath "finalize-flag"
             let doneFile = ScriptHost.tempMarkerPath "finalize-done"
             try
